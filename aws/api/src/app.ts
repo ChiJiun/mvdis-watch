@@ -13,6 +13,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { LICENSE_TYPES, OFFICES, STATIONS, STATION_BY_NO, OFFICE_BY_LV1 } from '../../../src/catalogue.ts';
+import { STATION_INFO_SOURCE, stationDescription, withContact } from '../../../src/station-contact.ts';
 import { releaseStats } from '../../../src/stats.ts';
 import type { Queryable } from './db.ts';
 import {
@@ -132,7 +133,7 @@ async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: numb
         '/api/meta': '站別、照類對照與掃描健康度',
         '/api/available': '目前有餘額的場次。參數：dmvNo, licenseType, county, lv1, from, to, weekendOnly=1, minQuota, limit',
         '/api/overview': '每個「監理站 × 照類」目前有位的場次數與名額數',
-        '/api/station?dmvNo=41': '單一監理站的完整場次表（含額滿）、每照類的釋位統計與最近事件',
+        '/api/station?dmvNo=41': '單一監理站的基本資料（電話、傳真、所轄區域）、完整場次表（含額滿）、每照類的釋位統計與最近事件',
         '/api/slots?licenseType=3&dmvNo=41': '單一「照類 × 監理站」的完整場次表',
         '/api/events': '最近的變化事件流。參數：kind, limit',
       },
@@ -219,7 +220,8 @@ async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: numb
     ]);
     const stats = [...releaseStats(events, now, STATS_DAYS).values()];
     return publicJson({
-      station,
+      station: withContact(station),
+      stationInfoSource: STATION_INFO_SOURCE,
       office: OFFICE_BY_LV1.get(station.lv1) ?? null,
       licenseTypes: LICENSE_TYPES,
       today,
@@ -253,7 +255,7 @@ function stationPage(dmvNo: string, origin: string): Reply {
   if (!station) return text('找不到這個監理站', 404);
 
   const title = `${station.name} 考照場次餘額`;
-  const desc = `${station.name}（${station.address}）全部照類的考照場次表、目前餘額、釋位歷史統計。資料每分鐘分批抓取自監理服務網，非即時。`;
+  const desc = stationDescription(station);
   const url = escapeHtml(`${origin}/station/${dmvNo}`);
   const head = [
     `<title>${escapeHtml(title)}</title>`,

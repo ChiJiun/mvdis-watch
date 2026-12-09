@@ -458,6 +458,24 @@ describe('AWS 版自己的行為', () => {
     assert.equal((await askApi('/vendor/shaders.js')).status, 404);
   });
 
+  test('監理站基本資料：/api/station 帶電話、tel: 連結、傳真、所轄區域與資料來源；每站頁面的說明帶電話', async () => {
+    const st = JSON.parse((await askApi('/api/station?dmvNo=41')).text);
+    assert.equal(st.station.no, '41');
+    assert.equal(st.station.phone, '(02)22227835');
+    assert.equal(st.station.tel, 'tel:+886-2-22227835');
+    assert.equal(st.station.fax, '(02)22214935');
+    assert.match(st.station.area, /^新北市12區/);
+    assert.equal(st.stationInfoSource.dataset, 'https://data.gov.tw/dataset/86521');
+    assert.equal(st.stationInfoSource.license, '政府資料開放授權條款-第1版');
+
+    // /api/meta 的站別清單維持原樣（換站選單只需要站名），不跟著變大
+    const meta = JSON.parse((await askApi('/api/meta')).text);
+    assert.ok(meta.stations.every((s: any) => !('phone' in s) && !('area' in s)));
+
+    const page = (await askApi('/station/41')).text;
+    assert.match(page, /<meta property="og:description" content="板橋監理站（[^"]+，電話 \(02\)22227835）/);
+  });
+
   test('每站頁面：Host 標頭只接受主機名稱，其餘退回 localhost；PUBLIC_ORIGIN 優先', async () => {
     const { request } = await import('node:http');
     const get = (host: string, extra: Record<string, string> = {}, path = '/station/41') =>

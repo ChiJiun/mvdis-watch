@@ -420,12 +420,27 @@ footer { padding: 28px 20px 48px; color: var(--muted); }
 .health span { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .health span.bad { color: var(--hot); border-color: color-mix(in srgb, var(--hot) 45%, var(--line)); }
 .disclaimer { font-size: 12px; color: var(--muted); margin: 0; }
+.disclaimer + .disclaimer { margin-top: 4px; }
 
 /* ---------- 每站頁面 ---------- */
 .sthead { margin: 26px 0 14px; }
 .sthead h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -.01em; }
 .sthead .addr { margin: 0; font-size: 13.5px; color: var(--ink-2); }
 .sthead .addr a { white-space: nowrap; }
+.sthead .addr a.maplink { white-space: normal; color: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.sthead .addr a.maplink:hover { color: var(--accent); text-decoration-color: currentColor; }
+/* 電話是可點的膠囊（tel:），傳真只是文字；數字一律等寬 */
+.sthead .contact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sthead .tel {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 11px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-weight: 600; text-decoration: none;
+}
+.sthead .tel .ic { width: 15px; height: 15px; color: var(--accent); }
+.sthead a.tel:hover { border-color: var(--accent); color: var(--accent); }
+.sthead .fax { color: var(--muted); }
+.sthead .fax .k { margin-right: 6px; }
+/* 所轄區域原文很長（最多一百多字），桌面限制行寬，手機收成兩行 */
+.sthead .area { margin: 8px 0 0; max-width: 62em; font-size: 13px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
 .typesrow { margin-bottom: 14px; }
 
 .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
@@ -610,6 +625,9 @@ footer { padding: 28px 20px 48px; color: var(--muted); }
   /* 每站頁面 */
   .sthead { margin: 18px 0 12px; }
   .sthead h1 { font-size: 20px; }
+  .sthead .tel { height: 40px; padding: 0 16px 0 14px; }
+  .sthead .area:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .sthead .area.clipped { cursor: pointer; }
   .typesrow { margin-bottom: 12px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
   .tile { padding: 10px 12px; }
