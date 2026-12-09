@@ -9,8 +9,9 @@
 |---|---|
 | `GET /healthz` | 連得到 DB 回 200 `{"ok":true}`，否則 503。給 ALB 健康檢查，`Cache-Control: no-store`。走**獨立的 1 條連線**（不和 API 查詢搶連線池），成功結果快取 2 秒。那條連線有 2.5 秒的用戶端查詢逾時，DB 無聲斷線時會被丟掉重連，最壞約 2.5 秒回 503，DB 恢復後下一次檢查就回 200 |
 | `GET /api`、`/api/meta`、`/api/available`、`/api/overview`、`/api/events`、`/api/slots`、`/api/station` | 參數與回應格式和原型相同，帶 `Cache-Control: public, max-age=30` 與 CORS |
+| `GET /api/release-map` | 釋位地圖的彙總，格式和原型相同。要掃某照類全部站 30 天的事件，所以帶 `Cache-Control: public, max-age=600`，而且每個行程另外記 10 分鐘（同照類同時進來的請求共用一次查詢；失敗不記）——單機部署前面沒有 CloudFront |
 | `GET /`、`/station/:no` | 儀表板與每站頁面（原型 `public/` 的檔案，build 時內嵌進 `api.mjs`） |
-| `GET /app.js`、`/station.js`、`/style.css`、`/station.html`、`/robots.txt`、`/sitemap.xml` | 前端資源 |
+| `GET /app.js`、`/station.js`、`/map.html`、`/map.js`、`/style.css`、`/station.html`、`/robots.txt`、`/sitemap.xml` | 前端資源 |
 
 沒有移植：`/api/subscriptions*`、`/api/scan`（AWS 版的推播與排程由 notifier／dispatcher 負責）。
 儀表板的「通知設定」面板因此不會有作用（會拿到 404）。

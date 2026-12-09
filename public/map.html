@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>釋位地圖｜監理站考照餘額監測</title>
+<meta name="description" content="全台 36 個監理站最近 30 天的釋位地圖：哪些站常有人退考釋出名額、釋出的名額通常撐多久、哪些站平常就有空位。" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1b2336" media="(prefers-color-scheme: dark)" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="釋位地圖｜監理站考照餘額監測" />
+<meta property="og:description" content="哪些監理站常釋位、名額通常撐多久、哪些站平常就有空位。" />
+<meta name="twitter:card" content="summary" />
+<link rel="stylesheet" href="/style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b6bcb'/%3E%3Cg fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Cpath d='M5 12h5M14 12h5M12 14v5'/%3E%3C/g%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="aura" aria-hidden="true"><div class="stage"><canvas></canvas></div></div>
+
+<header class="topbar">
+  <div class="wrap head">
+    <div class="crumb">
+      <a href="/" class="brand" title="回到全台總覽" aria-label="回到全台總覽">
+        <span class="logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3 12h7M14 12h7M12 14v7"/></svg></span>
+        <strong>考照餘額監測</strong>
+      </a>
+      <span class="sep" aria-hidden="true">/</span>
+      <span class="crumbtxt">釋位地圖</span>
+    </div>
+    <div class="status">
+      <span id="asOf" class="pill idle" role="status"><i class="dot" aria-hidden="true"></i><span class="t">載入中…</span></span>
+    </div>
+    <div class="actions">
+      <button type="button" id="share" class="iconbtn" title="複製這一頁的網址（含照類）" aria-label="複製連結">
+        <svg class="ic i-def" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+        <svg class="ic i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        <span class="lbl sr" aria-live="polite">複製連結</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="sthead">
+    <h1>釋位地圖</h1>
+    <p class="addr" id="lede">最近 30 天，各監理站多常有人退考釋出名額、釋出的名額通常撐多久。</p>
+  </section>
+
+  <div class="typesrow">
+    <div id="typeChips" class="chips scrollx" role="group" aria-label="照類"></div>
+  </div>
+
+  <div class="mapcols">
+    <section class="panel mappanel" aria-labelledby="mapTitle">
+      <div class="panelhead">
+        <h2 id="mapTitle">全台監理站</h2><span id="mapCount" class="count"></span>
+      </div>
+      <div class="mapbox">
+        <svg id="map" class="twmap" role="group" aria-label="台灣監理站釋位地圖，點圓點看該站摘要"></svg>
+      </div>
+      <p class="mini mapnote">台灣輪廓為示意，僅供定位。圓點擠在一起時會稍微推開，細線連到實際位置。</p>
+    </section>
+
+    <aside class="stack">
+      <section class="panel detail" id="detail" aria-live="polite">
+        <p class="hint">點地圖上的圓點，或下方表格的站名，看這一站的摘要。</p>
+      </section>
+
+      <section class="panel legend" aria-labelledby="lgTitle">
+        <h2 id="lgTitle">怎麼看</h2>
+        <dl class="lg">
+          <dt><svg viewBox="0 0 64 24" class="lgsvg" aria-hidden="true"><circle cx="8" cy="12" r="4" class="lgdot"/><circle cx="26" cy="12" r="7" class="lgdot"/><circle cx="50" cy="12" r="11" class="lgdot"/></svg></dt>
+          <dd><b>圓點大小</b>：每天平均釋位幾次，越大越常有人退考。</dd>
+
+          <dt><span class="ramp" aria-hidden="true"><i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="qn"></i></span></dt>
+          <dd><b>顏色</b>：名額釋出後過 1 小時還有位的比例。<span class="sw q0"></span>紅＝不到 20%，一放出來很快就沒了，要搶快；<span class="sw q1"></span>橘＝20–50%；<span class="sw q2"></span>綠＝一半以上，比較從容；<span class="sw qn"></span>灰＝量不到。</dd>
+
+          <dt><svg viewBox="0 0 64 24" class="lgsvg" aria-hidden="true"><circle cx="20" cy="12" r="7" class="lgdot q2"/><circle cx="20" cy="12" r="10.5" class="openring"/></svg></dt>
+          <dd><b>外圈虛線</b>：平常就有空位——今天起的場次有一半以上還有名額，不太需要搶。</dd>
+
+          <dt><svg viewBox="0 0 64 24" class="lgsvg" aria-hidden="true"><circle cx="20" cy="12" r="7" class="lgdot q1 low"/></svg></dt>
+          <dd><b>空心</b>：資料少——30 天內能追蹤的釋位不到 <span id="minSamples">30</span> 次，比例僅供參考。</dd>
+        </dl>
+        <p class="mini" id="scanNote"></p>
+        <p class="mini">這裡只看得出「名額撐多久」與「多常釋位」，看不出有多少人同時在搶，所以不代表報名一定搶得到。</p>
+      </section>
+    </aside>
+  </div>
+
+  <section class="panel" aria-labelledby="tblTitle">
+    <div class="panelhead">
+      <h2 id="tblTitle">各站一覽</h2><span class="count" id="tblHint">點欄位標題排序</span>
+    </div>
+    <div class="tablewrap">
+      <table id="tbl" class="grid maptbl">
+        <thead>
+          <tr>
+            <th data-k="name" scope="col">監理站</th>
+            <th data-k="perDay" scope="col" class="num">每天釋位</th>
+            <th data-k="openAfter10m" scope="col" class="num">10 分鐘後<br />仍有位</th>
+            <th data-k="openAfter1h" scope="col" class="num">1 小時後<br />仍有位</th>
+            <th data-k="peakHour" scope="col" class="num">最常釋位</th>
+            <th data-k="fullShare" scope="col" class="num">未來場次<br />額滿</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="6" class="empty">載入中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p class="disclaimer">
+    資料來自<a href="https://www.mvdis.gov.tw/m3-emv-trn/exm/locations" target="_blank" rel="noopener">監理服務網考照預約報名</a>，非即時；統計每 10 分鐘更新一次，事件只保留 30 天。餘額與報名以官網為準，本站不代辦報名。
+    <a id="apiLink" href="/api/release-map?licenseType=3">JSON API</a>
+  </p>
+  <p class="disclaimer">
+    監理站座標取自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>（ODbL）。
+  </p>
+</footer>
+
+<script type="module" src="/map.js"></script>
+</body>
+</html>

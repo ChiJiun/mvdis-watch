@@ -189,3 +189,30 @@ export async function queryStationScanLog(db: Queryable, dmvNo: string): Promise
   );
   return r.rows;
 }
+
+/* ---------- 釋位地圖 ---------- */
+
+/**
+ * 某照類全部監理站最近的 released／filled／gone 事件（原型 src/db.ts 的 queryReleaseMapEvents）。
+ * 走 idx_event_kind_at；結果在 app.ts 快取 10 分鐘，所以不另外加索引。
+ */
+export async function queryReleaseMapEvents(db: Queryable, licenseType: string, since: number): Promise<EventRow[]> {
+  const r = await db.query<EventRow>(
+    `SELECT ${EVENT_COLS} FROM slot_event
+     WHERE kind IN ('released', 'filled', 'gone') AND at >= $1 AND license_type = $2
+     ORDER BY at DESC, ${EVENT_TIE}`,
+    [since, licenseType],
+  );
+  return r.rows;
+}
+
+/** 某照類每站今天起的場次數與額滿數 */
+export async function querySlotCounts(db: Queryable, licenseType: string, from: string) {
+  const r = await db.query<{ dmv_no: string; total: number; full: number }>(
+    `SELECT dmv_no, COUNT(*) AS total, SUM(CASE WHEN quota <= 0 THEN 1 ELSE 0 END) AS full
+     FROM slot WHERE license_type = $1 AND exam_date >= $2::date
+     GROUP BY dmv_no ORDER BY dmv_no COLLATE "C"`,
+    [licenseType, from],
+  );
+  return r.rows;
+}
