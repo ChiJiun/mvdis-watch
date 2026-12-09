@@ -1,0 +1,169 @@
+期間 {"firstCompleteDay": "2026-11-17", "lastCompleteDay": "2026-11-25", "days": 9, "stations": 36}
+
+== 需求 ==
+{'total': 2199, 'days': 9, 'combosWithRelease': 79, 'top10Share': 0.5775352432924057, 'top20Share': 0.8303774442928604, 'byDay': [283, 279, 270, 243, 163, 143, 296, 279, 243]}
+{"code": "3", "name": "普通重型機車", "released": 2073, "share": 0.9427012278308322, "sessions": 931, "full": 808, "fullShare": 0.8678839957035446}
+{"code": "B", "name": "職業小型車", "released": 57, "share": 0.02592087312414734, "sessions": 296, "full": 238, "fullShare": 0.8040540540540541}
+{"code": "A", "name": "普通小型車", "released": 54, "share": 0.02455661664392906, "sessions": 299, "full": 259, "fullShare": 0.8662207357859532}
+{"code": "5", "name": "普通輕型機車 (50cc以下)", "released": 8, "share": 0.0036380172805820826, "sessions": 12, "full": 12, "fullShare": 1.0}
+{"code": "C", "name": "普通大貨車", "released": 4, "share": 0.0018190086402910413, "sessions": 70, "full": 23, "fullShare": 0.32857142857142857}
+{"code": "E", "name": "普通大客車", "released": 3, "share": 0.001364256480218281, "sessions": 61, "full": 13, "fullShare": 0.21311475409836064}
+{"code": "D", "name": "職業大貨車", "released": 0, "share": 0.0, "sessions": 0, "full": 0, "fullShare": null}
+{"code": "F", "name": "職業大客車", "released": 0, "share": 0.0, "sessions": 2, "full": 0, "fullShare": 0.0}
+{"code": "G", "name": "普通聯結車", "released": 0, "share": 0.0, "sessions": 36, "full": 6, "fullShare": 0.16666666666666666}
+{"code": "H", "name": "職業聯結車", "released": 0, "share": 0.0, "sessions": 0, "full": 0, "fullShare": null}
+{"station": "彰化監理站", "license": "普通重型機車", "released": 232, "perDay": 25.77777777777778, "sessions": 38, "full": 34}
+{"station": "臺中區監理所", "license": "普通重型機車", "released": 168, "perDay": 18.666666666666668, "sessions": 32, "full": 30}
+{"station": "板橋監理站", "license": "普通重型機車", "released": 145, "perDay": 16.11111111111111, "sessions": 24, "full": 24}
+{"station": "新竹市監理站", "license": "普通重型機車", "released": 139, "perDay": 15.444444444444445, "sessions": 38, "full": 37}
+{"station": "蘆洲監理站", "license": "普通重型機車", "released": 117, "perDay": 13.0, "sessions": 22, "full": 22}
+{"station": "臺中市監理站", "license": "普通重型機車", "released": 115, "perDay": 12.777777777777779, "sessions": 38, "full": 38}
+{"station": "高雄市區監理所", "license": "普通重型機車", "released": 110, "perDay": 12.222222222222221, "sessions": 32, "full": 32}
+{"station": "豐原監理站", "license": "普通重型機車", "released": 88, "perDay": 9.777777777777779, "sessions": 38, "full": 30}
+{"station": "苓雅監理站", "license": "普通重型機車", "released": 83, "perDay": 9.222222222222221, "sessions": 30, "full": 29}
+{"station": "臺北區監理所", "license": "普通重型機車", "released": 73, "perDay": 8.11111111111111, "sessions": 30, "full": 30}
+{"station": "士林監理站", "license": "普通重型機車", "released": 72, "perDay": 8.0, "sessions": 30, "full": 30}
+{"station": "高雄區監理所", "license": "普通重型機車", "released": 71, "perDay": 7.888888888888889, "sessions": 38, "full": 32}
+{"station": "新竹區監理所", "license": "普通重型機車", "released": 64, "perDay": 7.111111111111111, "sessions": 45, "full": 44}
+{"station": "宜蘭監理站", "license": "普通重型機車", "released": 58, "perDay": 6.444444444444445, "sessions": 22, "full": 22}
+{"station": "麻豆監理站", "license": "普通重型機車", "released": 57, "perDay": 6.333333333333333, "sessions": 30, "full": 30}
+分類 {'short_active': 21, 'none': 28, 'short_quiet': 15, 'mirror': 18, 'open': 26} 各類釋位數 {'short_active': 1477, 'none': 0, 'short_quiet': 40, 'open': 618}
+short_active ['士林監理站 普通重型機車', '基隆監理站 普通重型機車', '高雄市區監理所 普通重型機車', '苓雅監理站 普通重型機車', '旗山監理站 普通重型機車', '臺北區監理所 普通重型機車', '板橋監理站 普通重型機車', '宜蘭監理站 普通重型機車', '花蓮監理站 普通重型機車', '玉里監理分站 普通重型機車', '蘆洲監理站 普通重型機車', '新竹區監理所 普通重型機車', '新竹市監理站 普通重型機車', '桃園監理站 普通重型機車', '中壢監理站 普通重型機車', '臺中區監理所 普通重型機車', '臺中市監理站 普通重型機車', '埔里監理分站 普通重型機車', '東勢監理分站 普通重型機車', '雲林監理站 普通重型機車', '麻豆監理站 普通重型機車']
+short_quiet ['士林監理站 普通小型車', '基隆監理站 普通小型車', '高雄市區監理所 普通小型車', '旗山監理站 普通小型車', '臺北區監理所 普通小型車', '板橋監理站 普通輕型機車', '桃園監理站 普通小型車', '臺中區監理所 普通小型車', '豐原監理站 普通小型車', '臺南監理站 普通小型車', '嘉義市監理站 普通重型機車', '高雄區監理所 普通小型車', '臺東監理站 普通小型車', '屏東監理站 普通小型車', '澎湖監理站 普通小型車']
+byHour [98, 89, 65, 67, 52, 77, 61, 186, 76, 134, 97, 85, 67, 92, 82, 115, 166, 118, 95, 105, 115, 92, 101, 126]
+{"station": "彰化監理站", "license": "普通重型機車", "hour": 7, "atPeak": 138, "total": 261, "share": 0.5287356321839081}
+{"station": "臺中區監理所", "license": "普通重型機車", "hour": 16, "atPeak": 78, "total": 174, "share": 0.4482758620689655}
+{"station": "麻豆監理站", "license": "普通重型機車", "hour": 10, "atPeak": 10, "total": 60, "share": 0.16666666666666666}
+{"station": "士林監理站", "license": "普通重型機車", "hour": 19, "atPeak": 12, "total": 77, "share": 0.15584415584415584}
+{"station": "板橋監理站", "license": "普通重型機車", "hour": 15, "atPeak": 20, "total": 149, "share": 0.1342281879194631}
+{"station": "豐原監理站", "license": "普通重型機車", "hour": 23, "atPeak": 13, "total": 98, "share": 0.1326530612244898}
+{"station": "臺北區監理所", "license": "普通重型機車", "hour": 17, "atPeak": 9, "total": 74, "share": 0.12162162162162163}
+{"station": "新竹區監理所", "license": "普通重型機車", "hour": 0, "atPeak": 8, "total": 66, "share": 0.12121212121212122}
+raw 3389 {'5': 1191, '3': 2073, 'A': 54, 'B': 57, 'C': 4, 'D': 4, 'E': 3, 'F': 3, 'G': 0, 'H': 0}
+mirror {'C+D': {'shared': 70, 'sameQuota': 70}, 'E+F': {'shared': 61, 'sameQuota': 60}, 'G+H': {'shared': 36, 'sameQuota': 36}, '3+5': {'shared': 445, 'sameQuota': 445}} 67 ['中壢監理站 5', '南投監理站 5', '南投監理站 D', '南投監理站 F', '嘉義區監理所 5', '嘉義區監理所 D', '嘉義區監理所 F', '嘉義區監理所 H', '基隆監理站 5', '士林監理站 D', '士林監理站 F', '士林監理站 H', '宜蘭監理站 D', '宜蘭監理站 F', '宜蘭監理站 H', '屏東監理站 D', '屏東監理站 F', '彰化監理站 5', '彰化監理站 D', '新竹區監理所 D', '新竹區監理所 F', '新竹區監理所 H', '新竹市監理站 5', '旗山監理站 D', '東勢監理分站 5', '桃園監理站 5', '桃園監理站 D', '桃園監理站 F', '澎湖監理站 5', '澎湖監理站 D', '澎湖監理站 F', '玉里監理分站 5', '臺中區監理所 5', '臺中區監理所 D', '臺中區監理所 F', '臺中區監理所 H', '臺北區監理所 D', '臺北區監理所 F', '臺北區監理所 H', '臺南監理站 5', '臺南監理站 H', '臺東監理站 D', '臺東監理站 F', '花蓮監理站 5', '花蓮監理站 D', '花蓮監理站 F', '苗栗監理站 D', '苗栗監理站 F', '蘆洲監理站 5', '豐原監理站 5', '豐原監理站 D', '豐原監理站 F', '金門監理站 5', '金門監理站 D', '金門監理站 F', '雲林監理站 D', '雲林監理站 F', '高雄區監理所 D', '高雄區監理所 F', '高雄區監理所 H', '高雄市區監理所 5', '高雄市區監理所 D', '高雄市區監理所 F', '高雄市區監理所 H', '麻豆監理站 5', '麻豆監理站 D', '麻豆監理站 F']
+weekday [1, 2, 3, 4, 5, 6, 0, 1, 2]
+
+== 批次 ==
+805 49 {"batch": {"n": 49, "km": {"1": 0.8571428571428572, "2": 0.7346938775510206, "3": 0.7142857142857144, "6": 0.4693877551020409, "18": 0.2857142857142858}}, "single": {"n": 721, "km": {"1": 0.8072122052704577, "2": 0.676162209941575, "3": 0.5599687038853624, "6": 0.41401194898792454, "18": 0.19896591407354394}}}
+{"station": "彰化監理站", "releases": 35, "inBatch": 18, "batches": 1, "times": {"11-26 07:51": 18}}
+{"station": "臺中區監理所", "releases": 25, "inBatch": 11, "batches": 1, "times": {"11-25 16:09": 11}}
+{"station": "新竹市監理站", "releases": 25, "inBatch": 9, "batches": 1, "times": {"11-25 11:53": 9}}
+{"station": "新竹區監理所", "releases": 36, "inBatch": 6, "batches": 1, "times": {"11-23 13:44": 6}}
+{"station": "板橋監理站", "releases": 70, "inBatch": 5, "batches": 1, "times": {"11-25 09:35": 5}}
+
+== 存活 ==
+3 n 770 censored 22 best lognormal
+  KM  {1: 0.81, 2: 0.68, 3: 0.57, 6: 0.418, 18: 0.205}
+  exponential aic 5760 params [169.526] curve [0.944, 0.891, 0.841, 0.706, 0.353] detect 0.972
+  weibull     aic 5092 params [0.426, 42.014] curve [0.767, 0.655, 0.579, 0.439, 0.224] detect 0.690
+  lognormal   aic 5069 params [1.73, 37.614] curve [0.8, 0.676, 0.589, 0.429, 0.205] detect 0.886
+A n 33 censored 4 best weibull
+  KM  {1: 0.909, 2: 0.879, 3: 0.879, 6: 0.814, 18: 0.542}
+  exponential aic 269 params [362.065] curve [0.973, 0.947, 0.922, 0.85, 0.614] detect 0.987
+  weibull     aic 267 params [0.722, 296.178] curve [0.937, 0.891, 0.851, 0.755, 0.52] detect 0.952
+  lognormal   aic 270 params [1.509, 162.541] curve [0.956, 0.906, 0.859, 0.741, 0.476] detect 0.988
+ALL n 805 censored 27 best lognormal
+  KM  {1: 0.814, 2: 0.688, 3: 0.582, 6: 0.434, 18: 0.218}
+  exponential aic 6063 params [177.515] curve [0.946, 0.895, 0.847, 0.718, 0.37] detect 0.973
+  weibull     aic 5382 params [0.427, 45.759] curve [0.774, 0.665, 0.59, 0.451, 0.236] detect 0.700
+  lognormal   aic 5362 params [1.753, 39.461] curve [0.806, 0.685, 0.599, 0.442, 0.216] detect 0.888
+{"station": "蘆洲監理站", "license": "普通重型機車", "n": 35, "open10": 0.8571428571428572, "open60": 0.08571428571428574, "open180": 0.0}
+{"station": "士林監理站", "license": "普通重型機車", "n": 39, "open10": 0.6666666666666667, "open60": 0.10256410256410257, "open180": 0.0}
+{"station": "板橋監理站", "license": "普通重型機車", "n": 68, "open10": 0.5147058823529411, "open60": 0.10294117647058823, "open180": 0.0}
+{"station": "臺中市監理站", "license": "普通重型機車", "n": 60, "open10": 0.7, "open60": 0.16666666666666669, "open180": 0.05000000000000001}
+{"station": "臺北區監理所", "license": "普通重型機車", "n": 40, "open10": 0.75, "open60": 0.22499999999999998, "open180": 0.05}
+{"station": "宜蘭監理站", "license": "普通重型機車", "n": 35, "open10": 0.7428571428571429, "open60": 0.3714285714285714, "open180": 0.17142857142857137}
+{"station": "苓雅監理站", "license": "普通重型機車", "n": 34, "open10": 0.8823529411764706, "open60": 0.407843137254902, "open180": 0.18823529411764708}
+{"station": "彰化監理站", "license": "普通重型機車", "n": 35, "open10": 0.8, "open60": 0.4571428571428571, "open180": 0.19999999999999998}
+{"station": "新竹區監理所", "license": "普通重型機車", "n": 31, "open10": 0.935483870967742, "open60": 0.6682027649769587, "open180": 0.45846134152585777}
+
+== 趕上機率 ==
+3 r= 2 d=  1 best 0.941 [0.741, 0.985]
+3 r= 2 d=  2 best 0.928 [0.724, 0.982]
+3 r= 2 d=  5 best 0.892 [0.684, 0.974]
+3 r= 2 d= 10 best 0.840 [0.637, 0.960]
+3 r= 2 d= 30 best 0.699 [0.528, 0.906]
+3 r= 2 d= 60 best 0.576 [0.440, 0.832]
+3 r= 2 d=120 best 0.442 [0.346, 0.708]
+3 r= 5 d=  1 best 0.867 [0.657, 0.968]
+3 r= 5 d=  2 best 0.856 [0.647, 0.965]
+3 r= 5 d=  5 best 0.826 [0.621, 0.957]
+3 r= 5 d= 10 best 0.782 [0.586, 0.943]
+3 r= 5 d= 30 best 0.660 [0.497, 0.890]
+3 r= 5 d= 60 best 0.549 [0.420, 0.818]
+3 r= 5 d=120 best 0.425 [0.333, 0.696]
+3 r=15 d=  1 best 0.696 [0.520, 0.913]
+3 r=15 d=  2 best 0.689 [0.515, 0.910]
+3 r=15 d=  5 best 0.671 [0.503, 0.902]
+3 r=15 d= 10 best 0.644 [0.484, 0.889]
+3 r=15 d= 30 best 0.561 [0.427, 0.839]
+3 r=15 d= 60 best 0.479 [0.371, 0.771]
+3 r=15 d=120 best 0.379 [0.301, 0.656]
+3 r=60 d=  1 best 0.392 [0.311, 0.700]
+3 r=60 d=  2 best 0.390 [0.310, 0.698]
+3 r=60 d=  5 best 0.385 [0.306, 0.692]
+3 r=60 d= 10 best 0.376 [0.300, 0.682]
+3 r=60 d= 30 best 0.347 [0.279, 0.643]
+3 r=60 d= 60 best 0.312 [0.254, 0.591]
+3 r=60 d=120 best 0.263 [0.217, 0.503]
+A r= 2 d=  1 best 0.969 [0.969, 0.997]
+A r= 2 d=  2 best 0.965 [0.965, 0.996]
+A r= 2 d=  5 best 0.953 [0.953, 0.991]
+A r= 2 d= 10 best 0.937 [0.937, 0.981]
+A r= 2 d= 30 best 0.885 [0.885, 0.954]
+A r= 2 d= 60 best 0.827 [0.827, 0.916]
+A r= 2 d=120 best 0.740 [0.740, 0.846]
+A r= 5 d=  1 best 0.945 [0.945, 0.988]
+A r= 5 d=  2 best 0.942 [0.942, 0.986]
+A r= 5 d=  5 best 0.932 [0.932, 0.980]
+A r= 5 d= 10 best 0.918 [0.918, 0.973]
+A r= 5 d= 30 best 0.870 [0.870, 0.947]
+A r= 5 d= 60 best 0.815 [0.815, 0.909]
+A r= 5 d=120 best 0.731 [0.731, 0.839]
+A r=15 d=  1 best 0.888 [0.888, 0.958]
+A r=15 d=  2 best 0.886 [0.886, 0.957]
+A r=15 d=  5 best 0.879 [0.879, 0.953]
+A r=15 d= 10 best 0.867 [0.867, 0.946]
+A r=15 d= 30 best 0.828 [0.828, 0.921]
+A r=15 d= 60 best 0.779 [0.779, 0.884]
+A r=15 d=120 best 0.702 [0.702, 0.817]
+A r=60 d=  1 best 0.728 [0.728, 0.846]
+A r=60 d=  2 best 0.727 [0.727, 0.845]
+A r=60 d=  5 best 0.722 [0.722, 0.841]
+A r=60 d= 10 best 0.716 [0.716, 0.836]
+A r=60 d= 30 best 0.691 [0.691, 0.813]
+A r=60 d= 60 best 0.657 [0.656, 0.781]
+A r=60 d=120 best 0.600 [0.589, 0.721]
+
+== 分配 == {'r': 5.0, 'activeCombos': 80, 'mergedCombos': 62, 'trainDays': 5, 'testDays': 4}
+exponential 現行：108 組平均分配 0.944 faster 0 slower 0 min 9.8 max 9.8
+exponential 略過無場次組合後平均分配 0.951 faster 62 slower 0 min 7.3 max 7.3
+exponential 再合併共用名額的查詢 0.956 faster 62 slower 0 min 5.6 max 5.6
+exponential 再依釋位率分配（每組最慢 15 分鐘） 0.962 faster 31 slower 31 min 1.7 max 15.0
+exponential 再依釋位率分配（每組最慢 30 分鐘） 0.962 faster 32 slower 30 min 1.5 max 30.0
+exponential 再依釋位率分配（每組最慢 60 分鐘） 0.961 faster 32 slower 30 min 1.5 max 60.0
+weibull 現行：108 組平均分配 0.594 faster 0 slower 0 min 9.8 max 9.8
+weibull 略過無場次組合後平均分配 0.611 faster 62 slower 0 min 7.3 max 7.3
+weibull 再合併共用名額的查詢 0.622 faster 62 slower 0 min 5.6 max 5.6
+weibull 再依釋位率分配（每組最慢 15 分鐘） 0.642 faster 28 slower 34 min 1.6 max 15.0
+weibull 再依釋位率分配（每組最慢 30 分鐘） 0.643 faster 31 slower 31 min 1.4 max 30.0
+weibull 再依釋位率分配（每組最慢 60 分鐘） 0.643 faster 31 slower 31 min 1.4 max 60.0
+lognormal 現行：108 組平均分配 0.788 faster 0 slower 0 min 9.8 max 9.8
+lognormal 略過無場次組合後平均分配 0.809 faster 62 slower 0 min 7.3 max 7.3
+lognormal 再合併共用名額的查詢 0.824 faster 62 slower 0 min 5.6 max 5.6
+lognormal 再依釋位率分配（每組最慢 15 分鐘） 0.847 faster 28 slower 34 min 1.6 max 15.0
+lognormal 再依釋位率分配（每組最慢 30 分鐘） 0.848 faster 31 slower 31 min 1.5 max 30.0
+lognormal 再依釋位率分配（每組最慢 60 分鐘） 0.847 faster 31 slower 31 min 1.4 max 60.0
+{"combo": "彰化監理站 普通重型機車", "trainPerDay": 28.2, "testPerDay": 22.75, "interval": 1.4677103718199596}
+{"combo": "臺中區監理所 普通重型機車", "trainPerDay": 18.2, "testPerDay": 19.25, "interval": 1.8404907975460107}
+{"combo": "新竹市監理站 普通重型機車", "trainPerDay": 14.6, "testPerDay": 16.5, "interval": 2.0646937370956624}
+{"combo": "蘆洲監理站 普通重型機車", "trainPerDay": 14.4, "testPerDay": 11.25, "interval": 2.0818875780707824}
+{"combo": "板橋監理站 普通重型機車", "trainPerDay": 13.4, "testPerDay": 19.5, "interval": 2.1629416005767825}
+{"combo": "高雄市區監理所 普通重型機車", "trainPerDay": 12.0, "testPerDay": 12.5, "interval": 2.291825821237584}
+{"combo": "臺中市監理站 普通重型機車", "trainPerDay": 11.8, "testPerDay": 14.0, "interval": 2.3076923076923057}
+{"combo": "豐原監理站 普通重型機車", "trainPerDay": 10.8, "testPerDay": 8.5, "interval": 2.4193548387096753}
+
+== 檢查 ==
+{"pairs": 805, "filled": 778, "leadDaysAtRelease": {"3": 43, "4": 18, "5": 21, "6": 32, "7": 66, "8": 625}, "leadDaysAtFilled": {"3": 32, "4": 15, "5": 27, "6": 31, "7": 64, "8": 609}, "quotaAtRelease": {"1": 715, "2": 48, "3": 42}, "slotsReleasedOnce": 275, "slotsReleasedRepeatedly": 182, "releasesFromRepeatedSlots": 530, "sens_lead_over_7days": {"n": 595, "open10": 0.7932773109243698, "open60": 0.397862848843241}, "sens_censor_6h": {"params": [1.7210709953011367, 37.932879342800106], "catch_d10_r5": 0.7847133572314908, "baseline": 0.782130804822624}}
+
+已寫入 results\20261126.json
