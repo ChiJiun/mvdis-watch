@@ -7,6 +7,7 @@
 const MVDIS_SIGNUP = 'https://www.mvdis.gov.tw/m3-emv-trn/exm/locations';
 const REFRESH_MS = 30_000;
 const EXTERNAL_ICON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const PHONE_ICON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
 const $ = (s) => document.querySelector(s);
 
 const dmvNo =
@@ -46,6 +47,8 @@ function minutes(n) {
   if (n < 48 * 60) return `約 ${(n / 60).toFixed(1)} 小時`;
   return `約 ${Math.round(n / 1440)} 天`;
 }
+
+const mapsHref = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
 /** 場次附註：官網的 sec_desc 第一行是「上午場次, 組別 3」，跟 session/grp 重複，只取後面的說明 */
 function sessionNote(desc) {
@@ -99,8 +102,10 @@ function render() {
   document.title = `${station.name} 考照場次餘額`;
   $('#stTitle').textContent = station.name;
   $('#stMeta').innerHTML =
-    `${esc(station.address)} · ${esc(office?.name ?? '')} · <a href="${MVDIS_SIGNUP}" target="_blank" rel="noopener">官網報名</a>`;
+    `<a class="maplink" href="${esc(mapsHref(`${station.name} ${station.address}`))}" target="_blank" rel="noopener" title="在 Google 地圖開啟">${esc(station.address)}</a>` +
+    ` · ${esc(office?.name ?? '')} · <a href="${MVDIS_SIGNUP}" target="_blank" rel="noopener">官網報名</a>`;
   $('#apiLink').href = `/api/station?dmvNo=${encodeURIComponent(dmvNo)}`;
+  renderContact();
   fillSwitch();
   renderLastScan();
   renderTypeChips();
@@ -109,6 +114,62 @@ function render() {
   renderTable();
   renderCharts();
   renderEvents();
+}
+
+/**
+ * 電話、傳真與所轄區域（交通部公路局開放資料，API 併在 station 裡）。
+ * 電話有 tel: 連結才做成可點的膠囊；所轄區域在手機上先收成兩行，點一下展開。
+ */
+function renderContact() {
+  const { station } = data;
+  const contact = $('#stContact');
+  const parts = [];
+  if (station.phone) {
+    const num = `${PHONE_ICON}<span>${esc(station.phone)}</span>`;
+    parts.push(station.tel
+      ? `<a class="tel" href="${esc(station.tel)}" aria-label="撥打電話 ${esc(station.phone)}">${num}</a>`
+      : `<span class="tel">${num}</span>`);
+  }
+  if (station.fax) parts.push(`<span class="fax"><span class="k">傳真</span>${esc(station.fax)}</span>`);
+  contact.innerHTML = parts.join('');
+  contact.hidden = !parts.length;
+
+  const area = $('#stArea');
+  area.hidden = !station.area;
+  // 每 30 秒重讀資料時內容不變就不動，免得收合狀態被重設
+  if (station.area && area.textContent !== station.area) {
+    area.textContent = station.area;
+    area.classList.remove('open');
+  }
+  syncAreaClamp();
+}
+
+/** 所轄區域被截斷時才變成可點的展開鈕；寬度改變（轉向、縮放）時重算。收合只在手機寬度（同 style.css 的斷點） */
+const NARROW = matchMedia('(max-width: 720px)');
+function syncAreaClamp() {
+  const area = $('#stArea');
+  if (area.hidden) return;
+  const clipped = NARROW.matches && (area.classList.contains('open') || area.scrollHeight - area.clientHeight > 1);
+  area.classList.toggle('clipped', clipped);
+  if (clipped) {
+    area.setAttribute('role', 'button');
+    area.tabIndex = 0;
+    area.setAttribute('aria-expanded', String(area.classList.contains('open')));
+  } else {
+    area.removeAttribute('role');
+    area.removeAttribute('tabindex');
+    area.removeAttribute('aria-expanded');
+  }
+}
+
+function toggleArea(e) {
+  const area = $('#stArea');
+  if (!area.classList.contains('clipped')) return;
+  if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.type === 'click' && getSelection()?.toString()) return; // 選取文字（例如要複製鄉鎮名）時不要收合
+  e.preventDefault();
+  area.classList.toggle('open');
+  area.setAttribute('aria-expanded', String(area.classList.contains('open')));
 }
 
 function renderLastScan() {
@@ -340,6 +401,10 @@ $('#onlyWeekend').addEventListener('change', renderTable);
 $('#switch').addEventListener('change', (e) => {
   if (e.target.value) location.href = `/station/${e.target.value}${activeType ? `?type=${encodeURIComponent(activeType)}` : ''}`;
 });
+$('#stArea').addEventListener('click', toggleArea);
+$('#stArea').addEventListener('keydown', toggleArea);
+new ResizeObserver(syncAreaClamp).observe($('#stArea'));
+NARROW.addEventListener('change', syncAreaClamp);
 $('#moreEvents').addEventListener('click', () => {
   $('#events').classList.add('expanded');
   $('#moreEvents').hidden = true;
