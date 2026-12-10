@@ -6,7 +6,7 @@
  * 沒有快取的話每個訪客每 30 秒重讀一次 D1，熱門時段很快就會撞到免費方案的
  * 每日讀取列數上限；有了快取，不管多少人開著頁面，D1 每 30 秒最多只被讀一次。
  */
-import { LICENSE_TYPES, OFFICES, STATIONS, STATION_BY_NO, OFFICE_BY_LV1 } from './catalogue.ts';
+import { LICENSE_TYPES, LICENSE_BY_CODE, OFFICES, STATIONS, STATION_BY_NO, OFFICE_BY_LV1 } from './catalogue.ts';
 import { STATION_INFO_SOURCE, stationDescription, withContact } from './station-contact.ts';
 import { runScanTick, todayIso, type Env as ScanEnv } from './scan.ts';
 import {
@@ -18,14 +18,23 @@ import {
   queryStationSlots,
   queryStationEvents,
   queryStationScanLog,
+  queryReleaseMapEvents,
+  querySlotCounts,
 } from './db.ts';
 import { releaseStats } from './stats.ts';
+import { releaseMap } from './release-map.ts';
+import { STATION_COORDS_SOURCE } from './station-coords.ts';
 
 type Env = ScanEnv & { ASSETS: Fetcher; SCAN_TOKEN?: string; ADMIN_TOKEN?: string };
 
 /** 公開 GET 的快取秒數。儀表板每 30 秒重讀一次，再短也沒有意義。 */
 const PUBLIC_TTL = 30;
 const STATS_DAYS = 30;
+/**
+ * /api/release-map 的快取秒數。它要讀某照類全部站 30 天的事件（D1 依讀到的列數計費），
+ * 而釋位統計 10 分鐘內也不會有感的變化；Cache API 依這個 max-age 保存。
+ */
+const RELEASE_MAP_TTL = 600;
 
 /**
  * 訂閱端點必須鎖住。Discord webhook URL 等同密鑰——任何人拿到就能往你的
@@ -75,6 +84,7 @@ async function publicApi(p: string, q: URLSearchParams, env: Env): Promise<Respo
         '/api/station?dmvNo=41': '單一監理站的基本資料（電話、傳真、所轄區域）、完整場次表（含額滿）、每照類的釋位統計與最近事件',
         '/api/slots?licenseType=3&dmvNo=41': '單一「照類 × 監理站」的完整場次表',
         '/api/events': '最近的變化事件流。參數：kind, limit',
+        '/api/release-map?licenseType=3': '釋位地圖：某照類每站最近 30 天的釋位次數、尖峰小時、名額撐多久（釋位後 10 分鐘／1 小時仍有位的比例）與座標',
       },
       source: 'https://www.mvdis.gov.tw/m3-emv-trn/exm/locations',
     });
@@ -142,6 +152,29 @@ async function publicApi(p: string, q: URLSearchParams, env: Env): Promise<Respo
     const dmvNo = q.get('dmvNo');
     if (!licenseType || !dmvNo) return publicJson({ error: '需要 licenseType 與 dmvNo' }, 400);
     return publicJson({ rows: await queryCombo(env.DB, licenseType, dmvNo), at: Date.now() });
+  }
+
+  // 釋位地圖：一個照類、全部監理站的 30 天彙總（計算在 release-map.ts）
+  if (p === '/api/release-map') {
+    const licenseType = q.get('licenseType') || '3';
+    if (!LICENSE_BY_CODE.has(licenseType)) return publicJson({ error: 'licenseType 請參考 /api/meta' }, 400);
+    const now = Date.now();
+    const since = now - STATS_DAYS * 24 * 3600 * 1000;
+    const [events, counts] = await Promise.all([
+      queryReleaseMapEvents(env.DB, licenseType, since),
+      querySlotCounts(env.DB, licenseType, todayIso()),
+    ]);
+    return json(
+      {
+        ...releaseMap(events, counts, licenseType, now, STATS_DAYS),
+        licenseTypes: LICENSE_TYPES,
+        coordsSource: STATION_COORDS_SOURCE,
+        cacheSeconds: RELEASE_MAP_TTL,
+        at: now,
+      },
+      200,
+      { ...CORS, 'Cache-Control': `public, max-age=${RELEASE_MAP_TTL}` },
+    );
   }
 
   // 每站頁面的一次到位資料：完整場次表（含額滿）、每照類釋位統計、最近事件、掃描健康度
@@ -213,7 +246,7 @@ async function stationPage(req: Request, env: Env, dmvNo: string, origin: string
 }
 
 function sitemap(origin: string): Response {
-  const urls = ['/', ...STATIONS.map((s) => `/station/${s.no}`)]
+  const urls = ['/', '/map.html', ...STATIONS.map((s) => `/station/${s.no}`)]
     .map((p) => `  <url><loc>${origin}${p}</loc><changefreq>hourly</changefreq></url>`)
     .join('\n');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`, {

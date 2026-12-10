@@ -57,6 +57,7 @@ D1 每 30 秒最多只被同一個查詢讀一次。`/api` 本身會回傳端點
 | `/api/station?dmvNo=41` | 單一站的基本資料（`station.phone`／`tel`／`fax`／`area` 與 `stationInfoSource`）、完整場次表（含額滿）、每照類釋位統計、最近 200 筆事件、掃描健康度 |
 | `/api/slots?licenseType=3&dmvNo=41` | 單一「照類 × 監理站」的完整場次表 |
 | `/api/events` | 最近的變化事件流。參數：`kind`、`limit` |
+| `/api/release-map?licenseType=3` | 釋位地圖（`/map.html`）用：某照類每站最近 30 天的釋位次數、每天平均、最集中的小時、釋位後 10 分鐘／1 小時仍有位的比例（Kaplan–Meier 計數，見 `src/release-map.ts`）、今天起的場次與額滿數、座標。**快取 10 分鐘** |
 
 `quota` 為 `-1` 代表額滿。事件只保留 30 天，所以統計的視窗也是 30 天。
 `/api/subscriptions*` 與 `/api/scan` 不是公開端點，需要 token，也不快取。

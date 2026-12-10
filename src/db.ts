@@ -410,3 +410,34 @@ export async function queryStationScanLog(db: D1Database, dmvNo: string) {
   const r = await db.prepare('SELECT * FROM scan_log WHERE dmv_no = ?').bind(dmvNo).all<ScanLogRow>();
   return r.results ?? [];
 }
+
+/* ---------- 釋位地圖 ---------- */
+
+/**
+ * 某照類全部監理站最近的 released／filled／gone 事件（釋位地圖只需要這三種）。
+ * 走 idx_event_kind_at；結果會被 /api/release-map 快取 10 分鐘，所以不另外加索引。
+ */
+export async function queryReleaseMapEvents(db: D1Database, licenseType: string, since: number) {
+  const r = await db
+    .prepare(
+      `SELECT * FROM slot_event
+       WHERE kind IN ('released', 'filled', 'gone') AND at >= ? AND license_type = ?
+       ORDER BY at DESC, id ASC`,
+    )
+    .bind(since, licenseType)
+    .all<EventRow>();
+  return r.results ?? [];
+}
+
+/** 某照類每站今天起的場次數與額滿數 */
+export async function querySlotCounts(db: D1Database, licenseType: string, from: string) {
+  const r = await db
+    .prepare(
+      `SELECT dmv_no, COUNT(*) AS total, SUM(CASE WHEN quota <= 0 THEN 1 ELSE 0 END) AS full
+       FROM slot WHERE license_type = ? AND exam_date >= ?
+       GROUP BY dmv_no ORDER BY dmv_no`,
+    )
+    .bind(licenseType, from)
+    .all<{ dmv_no: string; total: number; full: number }>();
+  return r.results ?? [];
+}

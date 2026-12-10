@@ -10,11 +10,16 @@
  *   - 參數格式錯誤時回 400，而不是讓 Postgres 的型別轉換錯誤變成 500
  *     （SQLite 的 exam_date 是 TEXT，原型拿任何字串比較都不會出錯）。
  *   - 未預期錯誤回 500 但不把內部錯誤訊息回給呼叫端，只寫進 log。
+ *   - 唯一的例外是 /api/release-map：它要掃某照類全部站 30 天的事件，所以除了 10 分鐘的 Cache-Control，
+ *     每個行程另外把結果記 10 分鐘（同照類同時進來的請求共用一次查詢）。單機部署前面沒有 CloudFront，
+ *     沒有這層的話每次開地圖都會打一次大查詢。原型那邊由 Cache API 依同一個 max-age 處理。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { LICENSE_TYPES, OFFICES, STATIONS, STATION_BY_NO, OFFICE_BY_LV1 } from '../../../src/catalogue.ts';
+import { LICENSE_TYPES, LICENSE_BY_CODE, OFFICES, STATIONS, STATION_BY_NO, OFFICE_BY_LV1 } from '../../../src/catalogue.ts';
 import { STATION_INFO_SOURCE, stationDescription, withContact } from '../../../src/station-contact.ts';
 import { releaseStats } from '../../../src/stats.ts';
+import { releaseMap } from '../../../src/release-map.ts';
+import { STATION_COORDS_SOURCE } from '../../../src/station-coords.ts';
 import type { Queryable } from './db.ts';
 import {
   queryAvailable,
@@ -22,6 +27,8 @@ import {
   queryEvents,
   queryLastTick,
   queryOverview,
+  queryReleaseMapEvents,
+  querySlotCounts,
   queryStationEvents,
   queryStationScanLog,
   queryStationSlots,
@@ -34,6 +41,8 @@ const PUBLIC_TTL = 30;
 /** 檔名帶版本號的第三方檔案，內容不會變，可以讓瀏覽器與 CDN 長期快取 */
 const VENDOR_TTL = 31_536_000;
 const STATS_DAYS = 30;
+/** /api/release-map 的快取秒數：要掃全部站 30 天的事件，而釋位統計 10 分鐘內也不會有感的變化 */
+const RELEASE_MAP_TTL = 600;
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
 
@@ -49,6 +58,9 @@ const json = (data: unknown, status = 200, extra: Headers = {}): Reply => ({
 /** 公開、可被任何網站 fetch、可快取的 JSON */
 const publicJson = (data: unknown, status = 200) =>
   json(data, status, { ...CORS, 'Cache-Control': `public, max-age=${PUBLIC_TTL}` });
+
+/** 行程內的 /api/release-map 快取：照類 → 結果。失敗不快取。 */
+type MapMemo = Map<string, { until: number; data: Promise<unknown> }>;
 
 /** 純文字回應；和原型一樣不帶 Cache-Control（404 交給 CloudFront 的錯誤快取設定處理） */
 const text = (body: string, status: number, extra: Headers = {}): Reply => ({
@@ -121,7 +133,7 @@ export type AppOptions = {
 
 /* ---------- 公開 GET 端點 ---------- */
 
-async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: number): Promise<Reply | null> {
+async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: number, memo: MapMemo): Promise<Reply | null> {
   const today = todayIso(now);
 
   if (p === '/api') {
@@ -136,6 +148,7 @@ async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: numb
         '/api/station?dmvNo=41': '單一監理站的基本資料（電話、傳真、所轄區域）、完整場次表（含額滿）、每照類的釋位統計與最近事件',
         '/api/slots?licenseType=3&dmvNo=41': '單一「照類 × 監理站」的完整場次表',
         '/api/events': '最近的變化事件流。參數：kind, limit',
+        '/api/release-map?licenseType=3': '釋位地圖：某照類每站最近 30 天的釋位次數、尖峰小時、名額撐多久（釋位後 10 分鐘／1 小時仍有位的比例）與座標',
       },
       source: 'https://www.mvdis.gov.tw/m3-emv-trn/exm/locations',
     });
@@ -204,6 +217,33 @@ async function publicApi(p: string, q: URLSearchParams, db: Queryable, now: numb
     if (!licenseType || !dmvNo) return publicJson({ error: '需要 licenseType 與 dmvNo' }, 400);
     if (hasNul(licenseType, dmvNo)) return publicJson({ rows: [], at: now });
     return publicJson({ rows: await queryCombo(db, licenseType, dmvNo), at: now });
+  }
+
+  // 釋位地圖：一個照類、全部監理站的 30 天彙總（計算在 src/release-map.ts）
+  if (p === '/api/release-map') {
+    const licenseType = q.get('licenseType') || '3';
+    if (!LICENSE_BY_CODE.has(licenseType)) return publicJson({ error: 'licenseType 請參考 /api/meta' }, 400);
+    let hit = memo.get(licenseType);
+    if (!hit || hit.until <= now) {
+      const data = (async () => {
+        const since = now - STATS_DAYS * 24 * 3600 * 1000;
+        const [events, counts] = await Promise.all([
+          queryReleaseMapEvents(db, licenseType, since),
+          querySlotCounts(db, licenseType, today),
+        ]);
+        return {
+          ...releaseMap(events, counts, licenseType, now, STATS_DAYS),
+          licenseTypes: LICENSE_TYPES,
+          coordsSource: STATION_COORDS_SOURCE,
+          cacheSeconds: RELEASE_MAP_TTL,
+          at: now,
+        };
+      })();
+      hit = { until: now + RELEASE_MAP_TTL * 1000, data };
+      memo.set(licenseType, hit);
+      data.catch(() => memo.get(licenseType) === hit && memo.delete(licenseType));
+    }
+    return json(await hit.data, 200, { ...CORS, 'Cache-Control': `public, max-age=${RELEASE_MAP_TTL}` });
   }
 
   // 每站頁面的一次到位資料：完整場次表（含額滿）、每照類釋位統計、最近事件、掃描健康度
@@ -277,7 +317,7 @@ function stationPage(dmvNo: string, origin: string): Reply {
 }
 
 function sitemap(origin: string): Reply {
-  const urls = ['/', ...STATIONS.map((s) => `/station/${s.no}`)]
+  const urls = ['/', '/map.html', ...STATIONS.map((s) => `/station/${s.no}`)]
     .map((p) => `  <url><loc>${escapeHtml(origin + p)}</loc><changefreq>hourly</changefreq></url>`)
     .join('\n');
   return {
@@ -339,7 +379,7 @@ async function route(req: IncomingMessage, opts: AppOptions): Promise<Reply> {
 
   if (p === '/api' || p.startsWith('/api/')) {
     if (isGet) {
-      const res = await publicApi(p, q, await opts.getDb(), (opts.now ?? Date.now)());
+      const res = await publicApi(p, q, await opts.getDb(), (opts.now ?? Date.now)(), mapMemoOf(opts));
       if (res) return res;
     }
     return json({ error: 'not found' }, 404);
@@ -356,7 +396,10 @@ async function route(req: IncomingMessage, opts: AppOptions): Promise<Reply> {
   if (p === '/' || p === '/index.html') return staticFile('index.html', req);
   // 原型的 station.js 也支援 /station.html?no=41 這種舊網址
   const name = p.slice(1);
-  if (name === 'station.html' || name === 'app.js' || name === 'station.js' || name === 'style.css' || name === 'aura.js') {
+  if (
+    name === 'station.html' || name === 'app.js' || name === 'station.js' || name === 'style.css' || name === 'aura.js' ||
+    name === 'map.html' || name === 'map.js'
+  ) {
     return staticFile(name, req);
   }
   if (name === 'vendor/shaders-4.0.7.js' || name === 'vendor/shaders-4.0.7.LICENSE.txt') {
@@ -364,6 +407,13 @@ async function route(req: IncomingMessage, opts: AppOptions): Promise<Reply> {
   }
 
   return text('Not found', 404);
+}
+
+const mapMemos = new WeakMap<AppOptions, MapMemo>();
+function mapMemoOf(opts: AppOptions): MapMemo {
+  let m = mapMemos.get(opts);
+  if (!m) mapMemos.set(opts, (m = new Map()));
+  return m;
 }
 
 const defaultChecks = new WeakMap<AppOptions, () => Promise<void>>();

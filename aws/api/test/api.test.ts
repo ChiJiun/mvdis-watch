@@ -260,7 +260,8 @@ after(async () => {
 });
 
 describe('空資料庫時和原型一致', () => {
-  for (const path of ['/api/meta', '/api/available', '/api/overview', '/api/events', '/api/slots?licenseType=3&dmvNo=41', '/api/station?dmvNo=41']) {
+  // release-map 在 AWS 版有 10 分鐘的行程內快取，所以這裡用照類 5，有資料時用別的照類
+  for (const path of ['/api/meta', '/api/available', '/api/overview', '/api/events', '/api/slots?licenseType=3&dmvNo=41', '/api/station?dmvNo=41', '/api/release-map?licenseType=5']) {
     test(path, async () => {
       await assertSameAsProto(path);
     });
@@ -307,6 +308,10 @@ describe('有資料時和原型一致', () => {
     '/api/station?dmvNo=63',
     '/api/station?dmvNo=21',
     '/api/station?dmvNo=99',
+    '/api/release-map',
+    '/api/release-map?licenseType=A',
+    '/api/release-map?licenseType=G',
+    '/api/release-map?licenseType=Z',
     '/api/station',
     '/api/nope',
     '/api/',
@@ -427,6 +432,8 @@ describe('AWS 版自己的行為', () => {
       ['/style.css', 'style.css', 'text/css'],
       ['/station.html', 'station.html', 'text/html'],
       ['/aura.js', 'aura.js', 'text/javascript'],
+      ['/map.html', 'map.html', 'text/html'],
+      ['/map.js', 'map.js', 'text/javascript'],
     ];
     for (const [path, file, type] of files) {
       const r = await askApi(path);
@@ -437,6 +444,59 @@ describe('AWS 版自己的行為', () => {
       const etag = r.headers.get('etag')!;
       const again = await askApi(path, { headers: { 'If-None-Match': etag } });
       assert.equal(again.status, 304, path);
+    }
+  });
+
+  test('/api/release-map：10 分鐘快取標頭；同照類 10 分鐘內共用一次查詢，過期才重算；失敗不快取', async () => {
+    let clock = NOW;
+    let calls = 0;
+    let fail = false;
+    const counting = {
+      query: (async (sql: string, params?: unknown[]) => {
+        if (/FROM slot_event/.test(sql)) {
+          calls++;
+          if (fail) throw new Error('boom');
+        }
+        return pool.query(sql, params);
+      }) as typeof pool.query,
+    };
+    const s = createServer(createHandler({ getDb: async () => counting, now: () => clock }));
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    try {
+      const get = (p: string) => fetch(url + p);
+      const a = await get('/api/release-map?licenseType=3');
+      assert.equal(a.status, 200);
+      assert.equal(a.headers.get('cache-control'), 'public, max-age=600');
+      assert.equal(a.headers.get('access-control-allow-origin'), '*');
+      const body = await a.json();
+      assert.equal(body.licenseType, '3');
+      assert.equal(body.stations.length, 36);
+      assert.equal(body.at, NOW);
+      assert.equal(body.cacheSeconds, 600);
+      assert.equal(calls, 1);
+
+      await Promise.all([get('/api/release-map?licenseType=3'), get('/api/release-map')]);
+      assert.equal(calls, 1, '沒給照類就是 3，共用同一份');
+      clock += 9 * 60_000;
+      assert.equal((await (await get('/api/release-map?licenseType=3')).json()).at, NOW, '10 分鐘內回舊的');
+      assert.equal(calls, 1);
+      await get('/api/release-map?licenseType=A');
+      assert.equal(calls, 2, '不同照類各算各的');
+      clock += 2 * 60_000;
+      assert.equal((await (await get('/api/release-map?licenseType=3')).json()).at, clock, '過期重算');
+      assert.equal(calls, 3);
+
+      fail = true;
+      assert.equal((await get('/api/release-map?licenseType=5')).status, 500);
+      fail = false;
+      assert.equal((await get('/api/release-map?licenseType=5')).status, 200, '失敗的結果不會被快取');
+      assert.equal(calls, 5);
+
+      const bad = await get('/api/release-map?licenseType=%00');
+      assert.equal(bad.status, 400);
+    } finally {
+      s.close();
     }
   });
 
