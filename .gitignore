@@ -3,3 +3,5 @@ node_modules/
 dev.log
 .dev.vars
 .claude/
+# SSH 私鑰（例如 Learner Lab 的 labsuser.pem）不能提交
+*.pem
