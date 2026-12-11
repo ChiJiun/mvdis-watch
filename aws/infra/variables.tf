@@ -53,6 +53,12 @@ variable "lab_instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
+variable "single_nat_gateway" {
+  description = "只在 AZ-a 建一個 NAT Gateway 省錢（Learner Lab 預算有限）。代價：AZ-a 故障時 AZ-b 也連不出去；E2 實驗時要設回 false。"
+  type        = bool
+  default     = false
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs 保留天數。"
   type        = number
@@ -195,6 +201,17 @@ variable "api_cpu_target" {
 variable "bastion_instance_type" {
   type    = string
   default = "t3.micro"
+}
+
+variable "max_running_instances" {
+  description = "同時執行的 EC2 上限（Learner Lab 約 9 台）。null 代表不檢查；有值時 Bastion 1 + api_max_size + worker_max_size + Replay（開啟時 1）超過就讓 plan 失敗。"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.max_running_instances == null ? true : (var.max_running_instances >= 1 && floor(var.max_running_instances) == var.max_running_instances)
+    error_message = "max_running_instances 必須是 null 或正整數。"
+  }
 }
 
 variable "replay_enabled" {

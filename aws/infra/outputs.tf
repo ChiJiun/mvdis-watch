@@ -112,3 +112,8 @@ output "private_subnet_ids" {
   description = "private 應用層 subnet（E2 依 AZ 找 instance 用）"
   value       = { for k, s in aws_subnet.app : k => { id = s.id, az = s.availability_zone } }
 }
+
+output "nat_public_ips" {
+  description = "NAT Gateway 的 public IP（依 AZ）。us-east-1 連不到官網時加進 live 轉發器的 ALLOWED_IPS，再把 mvdis_live_url 指向轉發器"
+  value       = { for k, e in aws_eip.nat : k => e.public_ip }
+}

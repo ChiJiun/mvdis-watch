@@ -333,6 +333,7 @@ class TestE2Main(TmpResults):
             "Subnets": [{"SubnetId": x, "AvailabilityZone": azs[x]} for x in SubnetIds]
         }
         clients = {"autoscaling": asg, "ec2": ec2, "rds": mock.Mock(), "sqs": mock.Mock()}
+        self.clients = clients
         combos = tasks.load_combos()
         rows = [
             {"license_type": c["licenseType"], "dmv_no": c["dmvNo"], "enqueued_at": 1, "started_at": 2, "committed_at": 3,
@@ -379,6 +380,27 @@ class TestE2Main(TmpResults):
         self.assertEqual(rc, 3)
         self.assertEqual(groups["api"], "sa2,sb2")
         self.assertIn("手動還原", out)
+
+    def test_no_rds_never_touches_rds(self):
+        rc, _, _, _ = self.run_e2()
+        self.assertEqual(rc, 0)
+        rds = self.clients["rds"]
+        rds.describe_db_instances.assert_not_called()
+        rds.reboot_db_instance.assert_not_called()
+
+    def test_single_az_rds_hints_no_rds(self):
+        from e2_ha import fault_inject as fi
+
+        rds = mock.Mock()
+        rds.describe_db_instances.return_value = {"DBInstances": [{"MultiAZ": False, "DBInstanceStatus": "available"}]}
+        clients = {"autoscaling": mock.Mock(), "ec2": mock.Mock(), "rds": rds, "sqs": mock.Mock()}
+        argv = ["--confirm", "--queue-url", "q", "--worker-asg", "w", "--api-asg", "api", "--api-url", "http://api",
+                "--replay-url", "http://10.0.0.1:8080", "--rds-id", "db"]
+        with mock.patch("common.awsclients.client", side_effect=lambda n: clients[n]), redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                fi.main(argv)
+        self.assertIn("--no-rds", str(cm.exception))
+        rds.reboot_db_instance.assert_not_called()
 
     def test_delay_restored_even_if_raising_delay_fails(self):
         rc, _, resets, _ = self.run_e2(reset_delay_fails=True)
@@ -562,6 +584,13 @@ class TestDryRuns(TmpResults):
         self.assertIn("ForceFailover", out)
         self.assertIn("TRUNCATE replay.slot, replay.slot_event, replay.scan_log", out)
         self.assert_result("e2")
+
+    def test_e2_no_rds_dry_run_skips_failover(self):
+        rc, out = self.run_main("e2_ha.fault_inject", ["--dry-run", "--no-rds"])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("ForceFailover", out)
+        self.assertNotIn("Multi-AZ", out)
+        self.assertIn("不切換 RDS", out)
 
     def test_e2_requires_confirm(self):
         with self.assertRaises(SystemExit) as cm:

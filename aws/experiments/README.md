@@ -90,7 +90,8 @@ worker 處理 `target=replay` 任務時，`slot`／`slot_event`／`scan_log` 寫
   worker 收到 replay 任務時只打這個位址；未設定、或指向 `mvdis.gov.tw` 時，worker 會把任務記成 `rejected`（契約 §4.2），
   這時實驗結果的 `scanTaskLog.rejected` 會大於 0、漏掃組數等於 360。
 - E2 前：`worker_min_size = 2`（預設 1），確保兩個 AZ 各有 worker；API ASG 同理。
-- E3 跑到 8 台：`worker_max_size >= 8`（預設就是 8）。
+- E3 跑到 8 台：`worker_max_size >= 8`（infra 預設是 5）。Learner Lab 同時約 9 台 EC2 上限，最多跑 6 台 worker，見 `aws/infra/terraform.tfvars.learnerlab.example`。
+- Learner Lab 的 RDS 不是 Multi-AZ：E2 加 `--no-rds`（見 [e2_ha/README.md](e2_ha/README.md)）。
 - Replay 站的 `/admin/*` 預設不驗證身分，靠 security group 隔離：Replay-SG 只開放 Worker-SG（`replay_from_worker`）
   與 Bastion-SG（`replay_from_bastion`），見 `aws/infra/security_groups.tf`。
   若要再加一層，可以在 Replay 站設定 `REPLAY_ADMIN_TOKEN`，並在執行實驗的主機設定同名環境變數：

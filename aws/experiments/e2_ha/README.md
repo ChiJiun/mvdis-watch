@@ -19,7 +19,10 @@
 
 ## 前置條件
 
-- RDS 必須是 Multi-AZ（腳本會檢查，不是就停止）。
+- RDS 必須是 Multi-AZ（腳本會檢查，不是就停止並提示 `--no-rds`）。
+  **Learner Lab 的 RDS 不能 Multi-AZ**（infra 的 `db_multi_az = false`）：加 `--no-rds`，不檢查 Multi-AZ、不切換 RDS，
+  只量應用層（worker／API ASG）的 AZ 故障；DB 探針照跑，結果檔的 `rdsFailover` 記為 `skipped`，報告裡要寫明沒有量 RDS 切換時間。
+- infra 設了 `single_nat_gateway = true` 時，實驗前改回 `false` 再 apply（兩個 AZ 各一個 NAT）。
 - 兩個 ASG 在 AZ-a、AZ-b 都要有 instance：infra 的 `worker_min_size` 預設是 1，E2 前改成 2；
   AZ-a 一台都沒有時腳本會停止（測不到 AZ 故障）。
 - 暫停 dispatcher 排程（上層 README），避免排程任務混進來。
@@ -32,11 +35,12 @@
 ```bash
 python e2_ha/fault_inject.py --dry-run                            # 先看步驟與會影響的資源
 python e2_ha/fault_inject.py --tf-outputs outputs.json --az us-east-1a --confirm
+python e2_ha/fault_inject.py --tf-outputs outputs.json --az us-east-1a --confirm --no-rds   # Learner Lab：RDS 不是 Multi-AZ
 ```
 
 腳本流程：
 
-1. 前置檢查 RDS Multi-AZ／available，列出故障 AZ 內兩個 ASG 的 instance
+1. 前置檢查 RDS Multi-AZ／available（`--no-rds` 時略過），列出故障 AZ 內兩個 ASG 的 instance
 2. 清空 replay schema（`--keep-replay-db` 可略過），Replay 回應延遲調成 5 秒（`--replay-delay-ms`），讓一輪 360 組要跑好幾分鐘，故障才會落在掃描進行中
 3. 灌 360 個 `target=replay` 任務，啟動 API／DB 探針
 4. `--fault-after`（預設 30）秒後，**重新抓一次**故障 AZ 內兩個 ASG 的 instance（這段時間 ASG 可能擴容），
@@ -54,7 +58,7 @@ python e2_ha/fault_inject.py --tf-outputs outputs.json --az us-east-1a --confirm
   每改一個 ASG 之前就先記下原本的 `VPCZoneIdentifier`，所以中途任何一步丟例外，`finally` 都會還原已改過的 ASG。
   還原時每個 ASG 各自處理，其中一個失敗（例如憑證過期）仍會繼續還原另一個與 Replay 延遲，
   並印出手動還原用的 `aws autoscaling update-auto-scaling-group … --vpc-zone-identifier "…"` 指令，結果檔記在 `subnetRestoreFailed`。
-- `--no-rds`：只測 instance 故障。
+- `--no-rds`：只測 instance 故障，不檢查 Multi-AZ、不切換 RDS（Learner Lab 用）。
 - 回傳碼：0 = 漏掃組數為 0 且 subnet 都已還原；2 = 有漏掃；3 = 有 ASG 的 subnet 沒還原成功（要照畫面上的指令手動還原，優先於 2）。
 
 ## 預期觀察

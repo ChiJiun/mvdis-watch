@@ -1,4 +1,4 @@
-# 雙 AZ VPC：每個 AZ 一個 public、private 應用層、private 資料層 subnet，各一個 NAT Gateway。
+# 雙 AZ VPC：每個 AZ 一個 public、private 應用層、private 資料層 subnet，各一個 NAT Gateway（single_nat_gateway 時只有 AZ-a 一個）。
 #
 #   AZ-a                          AZ-b
 #   public   10.0.0.0/24          public   10.0.1.0/24    ← ALB、NAT、Bastion
@@ -74,16 +74,22 @@ resource "aws_route_table_association" "public" {
 }
 
 # --- 每個 AZ 一個 NAT Gateway，應用層只走同 AZ 的 NAT（一個 AZ 掛掉不影響另一個） ---
+# single_nat_gateway = true 時只在 AZ-a 建一個，兩個 AZ 的 app 路由都指向它（省錢，但失去 AZ 獨立性）。
+# key 維持 a／b，切換時不會讓 AZ-a 的 NAT 重建。
+
+locals {
+  nat_az_keys = var.single_nat_gateway ? { a = 0 } : local.az_keys
+}
 
 resource "aws_eip" "nat" {
-  for_each = local.az_keys
+  for_each = local.nat_az_keys
 
   domain = "vpc"
   tags   = { Name = "${var.project}-nat-eip-${each.key}" }
 }
 
 resource "aws_nat_gateway" "main" {
-  for_each = local.az_keys
+  for_each = local.nat_az_keys
 
   allocation_id = aws_eip.nat[each.key].id
   subnet_id     = aws_subnet.public[each.key].id
@@ -105,7 +111,7 @@ resource "aws_route" "app_nat" {
 
   route_table_id         = aws_route_table.app[each.key].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.main[each.key].id
+  nat_gateway_id         = aws_nat_gateway.main[var.single_nat_gateway ? "a" : each.key].id
 }
 
 resource "aws_route_table_association" "app" {
