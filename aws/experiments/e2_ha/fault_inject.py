@@ -6,8 +6,11 @@
     # 實跑（在 bastion 上；會真的終止 instance、切換 RDS，所以必須加 --confirm）
     python e2_ha/fault_inject.py --tf-outputs outputs.json --az us-east-1a --confirm
 
+    # Learner Lab（RDS 不能 Multi-AZ）：跳過 RDS 主備切換，只量應用層的 AZ 故障
+    python e2_ha/fault_inject.py --tf-outputs outputs.json --az us-east-1a --confirm --no-rds
+
 流程：
-  1. 前置檢查：RDS 必須是 Multi-AZ 且 available；列出兩個 ASG 在故障 AZ 的 instance
+  1. 前置檢查：RDS 必須是 Multi-AZ 且 available（--no-rds 時略過）；列出兩個 ASG 在故障 AZ 的 instance
   2. 清空 replay schema（replay.slot／slot_event／scan_log；--keep-replay-db 可略過），
      把 Replay 站回應延遲調高（預設 5 秒），讓一輪 360 組要跑好幾分鐘，故障才會落在「掃描進行中」
   3. 灌 360 個 target=replay 任務（同一 runId），同時啟動探針：
@@ -16,7 +19,7 @@
   4. --fault-after 秒後：重抓一次故障 AZ 內兩個 ASG 的 instance，EC2 TerminateInstances 全部終止
      （可選 --block-az：暫時把故障 AZ 的 subnet 從 ASG 移除，模擬「整個 AZ 不能用」；
       先驗證完所有 ASG 才開始改，每改一個就先記下原值，結束或例外時逐一還原，失敗會印出手動還原指令）
-  5. 同時（或 --rds-after 秒後）RebootDBInstance(ForceFailover=True)，每 2 秒輪詢 RDS 狀態並讀 RDS 事件
+  5. 同時（或 --rds-after 秒後）RebootDBInstance(ForceFailover=True)，每 2 秒輪詢 RDS 狀態並讀 RDS 事件（--no-rds 時略過）
   6. 等這個 runId 全部完成，從 public.scan_task_log（target=replay）算漏掃組數（目標 0）、重送數、各 AZ 分工、管線最長停擺
   7. 還原 Replay 延遲與 ASG subnet，寫 results/e2/<runId>.json
 
@@ -186,7 +189,7 @@ def main(argv=None) -> int:
     p.add_argument("--az", default=os.environ.get("FAULT_AZ", "us-east-1a"), help="故障 AZ，預設 us-east-1a")
     p.add_argument("--fault-after", type=float, default=30, help="灌完任務幾秒後終止 instance")
     p.add_argument("--rds-after", type=float, default=0, help="終止 instance 之後再過幾秒觸發 RDS failover（0 = 同時）")
-    p.add_argument("--no-rds", action="store_true", help="只做 instance 故障，不切換 RDS")
+    p.add_argument("--no-rds", action="store_true", help="只做 instance 故障，不檢查 Multi-AZ、不切換 RDS（Learner Lab 的 RDS 不能 Multi-AZ 時用）")
     p.add_argument("--block-az", action="store_true", help="實驗期間把故障 AZ 的 subnet 從 ASG 移除（結束後還原）")
     p.add_argument("--replay-delay-ms", type=int, default=5000, help="實驗期間 Replay 站的回應延遲")
     p.add_argument("--post-seconds", type=float, default=60, help="全部完成後探針再跑幾秒")
@@ -203,13 +206,13 @@ def main(argv=None) -> int:
     tasks = build_tasks(run_id, len(combos), combos)
 
     plan = [
-        f"前置檢查 RDS {cfg['rds_id'] or '<RDS_IDENTIFIER>'} 為 Multi-AZ／available",
+        ("不檢查 RDS（--no-rds）" if a.no_rds else f"前置檢查 RDS {cfg['rds_id'] or '<RDS_IDENTIFIER>'} 為 Multi-AZ／available"),
         ("不清空 replay schema" if a.keep_replay_db else "清空 replay schema（TRUNCATE replay.slot, replay.slot_event, replay.scan_log）"),
         f"Replay {cfg['replay_url'] or '<REPLAY_BASE_URL>'} 回應延遲設為 {a.replay_delay_ms} ms",
         f"灌 {len(tasks)} 則 target=replay 任務（runId={run_id}），啟動 API／DB 探針（每秒一次）",
         f"{a.fault_after:.0f} 秒後終止 {a.az} 內 ASG {cfg['worker_asg'] or '<WORKER_ASG_NAME>'}、{cfg['api_asg'] or '<API_ASG_NAME>'} 的所有 instance"
         + ("（並暫時移除該 AZ 的 subnet）" if a.block_az else ""),
-        "不切換 RDS" if a.no_rds else f"再 {a.rds_after:.0f} 秒後 RebootDBInstance(ForceFailover=True)",
+        "不切換 RDS（--no-rds）" if a.no_rds else f"再 {a.rds_after:.0f} 秒後 RebootDBInstance(ForceFailover=True)",
         f"等 runId 完成（上限 {a.timeout:.0f}s），從 public.scan_task_log 算漏掃組數，探針再跑 {a.post_seconds:.0f}s",
         "還原 Replay 延遲" + ("與 ASG subnet" if a.block_az else ""),
     ]
@@ -220,7 +223,11 @@ def main(argv=None) -> int:
     if a.dry_run:
         reset_replay_db(cfg, dry_run=True, skip=a.keep_replay_db)
         send_tasks(cfg["queue_url"] or "", tasks, dry_run=True)
-        write_result("e2", f"dry-run-{run_id}", {"dryRun": True, "runId": run_id, "az": a.az, "plan": plan})
+        write_result(
+            "e2",
+            f"dry-run-{run_id}",
+            {"dryRun": True, "runId": run_id, "az": a.az, "plan": plan, "rdsFailover": "skipped" if a.no_rds else "requested"},
+        )
         return 0
     if not a.confirm:
         raise SystemExit("這會真的終止 instance 並切換 RDS；確認後加 --confirm 再執行（或先用 --dry-run 看步驟）")
@@ -236,7 +243,8 @@ def main(argv=None) -> int:
     if not a.no_rds:
         d = rds.describe_db_instances(DBInstanceIdentifier=cfg["rds_id"])["DBInstances"][0]
         if not d.get("MultiAZ") or d["DBInstanceStatus"] != "available":
-            raise SystemExit(f"RDS 必須是 Multi-AZ 且 available（目前 MultiAZ={d.get('MultiAZ')} status={d['DBInstanceStatus']}）")
+            hint = "；RDS 不是 Multi-AZ（例如 Learner Lab）時加 --no-rds，只量應用層的 AZ 故障" if not d.get("MultiAZ") else ""
+            raise SystemExit(f"RDS 必須是 Multi-AZ 且 available（目前 MultiAZ={d.get('MultiAZ')} status={d['DBInstanceStatus']}）{hint}")
 
     targets = instances_in_az(asg, [cfg["worker_asg"], cfg["api_asg"]], a.az)
     print(f"故障 AZ {a.az} 內的 instance：{targets}")
@@ -248,7 +256,14 @@ def main(argv=None) -> int:
     original_subnets: Dict[str, str] = {}
     api_probe = Probe("api", api_check(cfg["api_url"]))
     db_probe = Probe("db", db_check(cfg))
-    result: Dict[str, Any] = {"dryRun": False, "runId": run_id, "az": a.az, "targets": targets, "plan": plan}
+    result: Dict[str, Any] = {
+        "dryRun": False,
+        "runId": run_id,
+        "az": a.az,
+        "targets": targets,
+        "plan": plan,
+        "rdsFailover": "skipped" if a.no_rds else "requested",
+    }
     try:
         # 調高延遲放在 try 裡：之後任何一步中斷，finally 都會把延遲還原
         replay_admin.reset(cfg["replay_url"], delayMs=a.replay_delay_ms)

@@ -20,7 +20,7 @@ locals {
         SCAN_QUEUE_URL     = aws_sqs_queue.scan.url
         EVENT_TOPIC_ARN    = aws_sns_topic.events.arn
         RAW_BUCKET         = aws_s3_bucket.datalake.id
-        MVDIS_LIVE_URL     = local.mvdis_live_url
+        MVDIS_LIVE_URL     = var.mvdis_live_url
         WORKER_CONCURRENCY = tostring(var.worker_concurrency)
       },
       local.replay_base_url == null ? {} : { REPLAY_BASE_URL = local.replay_base_url },
@@ -141,6 +141,12 @@ resource "aws_autoscaling_group" "worker" {
   lifecycle {
     # desired 交給 scaling policy 與 E3 實驗腳本調整，terraform apply 不要蓋回去
     ignore_changes = [desired_capacity]
+
+    # Learner Lab 有同時執行的 EC2 上限；兩個 ASG 都擴到 max 時也不能超過
+    precondition {
+      condition     = var.max_running_instances == null ? true : local.max_running_total <= var.max_running_instances
+      error_message = "兩個 ASG 都擴到最大時共 ${local.max_running_total} 台 EC2（Bastion 1 + API ${var.api_max_size} + worker ${var.worker_max_size} + Replay ${var.replay_enabled ? 1 : 0}），超過 max_running_instances = ${coalesce(var.max_running_instances, 0)}。請降低 api_max_size 或 worker_max_size。"
+    }
   }
 }
 
@@ -319,4 +325,9 @@ resource "aws_instance" "replay" {
   }
 
   depends_on = [aws_s3_object.release]
+}
+
+locals {
+  # Bastion 1 + API ASG 上限 + worker ASG 上限 + Replay（開啟時 1）
+  max_running_total = 1 + var.api_max_size + var.worker_max_size + (var.replay_enabled ? 1 : 0)
 }

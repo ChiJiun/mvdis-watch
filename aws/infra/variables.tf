@@ -53,6 +53,12 @@ variable "lab_instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
+variable "single_nat_gateway" {
+  description = "只在 AZ-a 建一個 NAT Gateway 省錢（Learner Lab 預算有限）。代價：AZ-a 故障時 AZ-b 也連不出去；E2 實驗時要設回 false。"
+  type        = bool
+  default     = false
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs 保留天數。"
   type        = number
@@ -86,9 +92,20 @@ variable "replay_dist_dir" {
 # ---------------------------------------------------------------------------
 
 variable "dispatcher_schedule_enabled" {
-  description = "EventBridge 每分鐘排程是否啟用。dispatcher.zip 還沒打包時一律停用。"
+  description = "EventBridge 每分鐘排程是否啟用。每分鐘 14 則是所有部署（含 Oracle VM 單機版）加總的上限，確定只有這一份部署在送 live 任務時才開。dispatcher.zip 還沒打包時一律停用。"
   type        = bool
-  default     = true
+  default     = false
+}
+
+variable "mvdis_live_url" {
+  description = "worker 的 MVDIS_LIVE_URL（target=live 任務打的 origin）。預設官網；us-east-1 連不到官網時改指 live 轉發器（見 aws/deploy/single-host/README.md）。只接受 https origin，不含路徑、結尾不加 /。"
+  type        = string
+  default     = "https://www.mvdis.gov.tw"
+
+  validation {
+    condition     = can(regex("^https://[A-Za-z0-9.-]+(:[0-9]+)?$", var.mvdis_live_url))
+    error_message = "mvdis_live_url 必須是 https origin（例如 https://www.mvdis.gov.tw），不含路徑、結尾不加 /。"
+  }
 }
 
 variable "hot_per_tick" {
@@ -134,9 +151,9 @@ variable "worker_min_size" {
 }
 
 variable "worker_max_size" {
-  description = "E3 會跑到 8 台。"
+  description = "Learner Lab 同時最多約 9 台 EC2（Bastion、API、Replay 也算在內），預設 5。"
   type        = number
-  default     = 8
+  default     = 5
 }
 
 variable "worker_concurrency" {
@@ -184,6 +201,17 @@ variable "api_cpu_target" {
 variable "bastion_instance_type" {
   type    = string
   default = "t3.micro"
+}
+
+variable "max_running_instances" {
+  description = "同時執行的 EC2 上限（Learner Lab 約 9 台）。null 代表不檢查；有值時 Bastion 1 + api_max_size + worker_max_size + Replay（開啟時 1）超過就讓 plan 失敗。"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.max_running_instances == null ? true : (var.max_running_instances >= 1 && floor(var.max_running_instances) == var.max_running_instances)
+    error_message = "max_running_instances 必須是 null 或正整數。"
+  }
 }
 
 variable "replay_enabled" {
@@ -263,6 +291,12 @@ variable "worker_error_alarm_threshold" {
 # ---------------------------------------------------------------------------
 # CloudFront
 # ---------------------------------------------------------------------------
+
+variable "cloudfront_enabled" {
+  description = "是否建立 CloudFront。Learner Lab 不能建 CloudFront 時設 false：ALB 直接對外收 HTTP 80（沒有 HTTPS、沒有邊緣快取），cloudfront_url output 改成 http://<ALB DNS>。"
+  type        = bool
+  default     = true
+}
 
 variable "cloudfront_price_class" {
   description = "PriceClass_200 包含亞洲節點（使用者在台灣）。"

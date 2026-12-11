@@ -8,6 +8,8 @@
 #                                    Bastion-SG ──8080──▶ Replay-SG
 #   admin_cidr ──22──▶ Bastion-SG ──22──▶ API-SG / Worker-SG / Replay-SG
 #
+# cloudfront_enabled = false 時 ALB-SG 改收 0.0.0.0/0 的 80（沒有 CloudFront 擋在前面）。
+#
 # Bastion 同時是實驗主機：E1 佇列端、E2、E3 的腳本在 Bastion 上跑，要能直接連 RDS（清 replay schema、
 # 讀量測結果）與 Replay 站（/admin/*）。worker 不能當跳板，因為 E2／E3 會把它關掉。
 # Bastion 本身仍然只收 admin_cidr 的 22。
@@ -17,7 +19,8 @@
 #（rds_from_bastion、replay_from_bastion 是後來加的）。
 
 data "aws_ec2_managed_prefix_list" "cloudfront_origin" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
+  count = var.cloudfront_enabled ? 1 : 0
+  name  = "com.amazonaws.global.cloudfront.origin-facing"
 }
 
 resource "aws_security_group" "alb" {
@@ -63,14 +66,35 @@ resource "aws_security_group" "replay" {
 }
 
 # --- ALB ---
+# ALB-SG 的 description 仍寫「only from CloudFront」：改 description 會 ForceNew（見檔頭），
+# 實際來源以下面兩條 ingress rule 為準，依 cloudfront_enabled 擇一建立。
 
 resource "aws_vpc_security_group_ingress_rule" "alb_http_from_cloudfront" {
+  count = var.cloudfront_enabled ? 1 : 0
+
   security_group_id = aws_security_group.alb.id
   description       = "HTTP from CloudFront"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront_origin.id
+  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront_origin[0].id
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.alb_http_from_cloudfront
+  to   = aws_vpc_security_group_ingress_rule.alb_http_from_cloudfront[0]
+}
+
+# 沒有 CloudFront 時 ALB 直接對外
+resource "aws_vpc_security_group_ingress_rule" "alb_http_from_internet" {
+  count = var.cloudfront_enabled ? 0 : 1
+
+  security_group_id = aws_security_group.alb.id
+  description       = "HTTP from internet (no CloudFront)"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  cidr_ipv4         = "0.0.0.0/0"
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_api" {

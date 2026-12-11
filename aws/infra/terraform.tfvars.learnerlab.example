@@ -1,0 +1,45 @@
+# AWS Academy Learner Lab 用的設定範例（見 issue #17）。
+# 複製成 terraform.tfvars 後修改：cp terraform.tfvars.learnerlab.example terraform.tfvars
+# Learner Lab 的限制有一部分只能實測確認，請以自己 Lab 的 Readme 為準。
+
+# 必填：你的對外 IP，SSH 只開給它。查詢：curl https://checkip.amazonaws.com
+admin_cidr = "203.0.113.10/32"
+
+# Learner Lab 的 RDS 不支援 Multi-AZ（官方文件）；E2 因此不做 RDS 主備切換，只量應用層 ASG 的 AZ 故障。
+db_multi_az = false
+
+# E3 要用 Replay 站；Learner Lab 是實驗用環境，直接開起來。Replay 佔 1 台 EC2。
+replay_enabled = true
+
+# 每個 AZ 各一台 worker，E2 關掉 AZ-a 後另一個 AZ 仍有 worker 在消化佇列。
+# （E2 在 Learner Lab 要加 --no-rds：python e2_ha/fault_inject.py ... --confirm --no-rds）
+worker_min_size = 2
+
+# Learner Lab 同時最多約 9 台 EC2（以自己 Lab 的 Readme 為準）。設了這個值，兩個 ASG 都擴到最大時
+# Bastion 1 + api_max_size + worker_max_size + Replay 1 超過上限，terraform plan 就會直接失敗。
+max_running_instances = 9
+
+# 平常的上限：Bastion 1 + API 3 + worker 4 + Replay 1 = 9 台，任何時候都不會超過。
+api_max_size    = 3
+worker_max_size = 4
+
+# 跑 E3 6 台 worker（分工文件的設定）時，先把 API 固定成 1 台，再把 worker 上限提高到 6：
+# 把上面兩行改成 api_max_size = 1、worker_max_size = 6，並加一行 api_min_size = 1（預設 2），再 apply。
+# Bastion 1 + API 1 + worker 6 + Replay 1 = 9 台。
+# 注意 API 只剩 1 台、只在一個 AZ，這段期間不要跑 E1（API 擴縮）或 E2（AZ 故障）；E3 跑完改回 3／4、刪掉 api_min_size。
+
+# 每分鐘 14 則是所有部署加總的上限，Oracle VM 單機版已經在打官網；
+# 兩邊同時送 live 任務會變成每分鐘 28 則，所以 Lab 這份預設不開排程。
+dispatcher_schedule_enabled = false
+
+# 若實測 Learner Lab 不能建 CloudFront，打開下面這行：ALB 直接對外收 HTTP 80，
+# terraform output cloudfront_url 會變成 http://<ALB DNS>，實驗腳本不用改。
+# cloudfront_enabled = false
+
+# us-east-1 的 NAT IP 連不到官網時，改指 live 轉發器（見 aws/deploy/single-host/README.md）。
+# 只能是 https origin，不含路徑、結尾不加 /。
+# mvdis_live_url = "https://<live 轉發器網址>"
+# 轉發器的 ALLOWED_IPS 要加上 terraform output nat_public_ips 列出的 IP。
+
+# 省錢：只建一個 NAT Gateway（AZ-a）。代價是 AZ-a 故障時 AZ-b 也連不出去，跑 E2 前要改回 false 再 apply。
+# single_nat_gateway = true
