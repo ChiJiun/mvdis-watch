@@ -63,12 +63,12 @@ output "discord_secret_arn" {
 }
 
 output "artifact_bucket" {
-  value = aws_s3_bucket.artifacts.id
+  value = local.artifact_bucket
 }
 
 output "datalake_bucket" {
   description = "RAW_BUCKET"
-  value       = aws_s3_bucket.datalake.id
+  value       = local.datalake_bucket
 }
 
 output "glue_database" {

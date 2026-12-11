@@ -32,6 +32,15 @@ worker_max_size = 4
 # 兩邊同時送 live 任務會變成每分鐘 28 則，所以 Lab 這份預設不開排程。
 dispatcher_schedule_enabled = false
 
+# Learner Lab 的 SCP 拒絕 s3:GetBucketObjectLockConfiguration，Terraform 建好 bucket 後讀不回來。
+# 部署前先手動建這兩個 bucket（<account_id> 用 aws sts get-caller-identity --query Account --output text 查）：
+#   aws s3 mb s3://mvdis-artifacts-<account_id> --region us-east-1
+#   aws s3 mb s3://mvdis-datalake-<account_id> --region us-east-1
+# Terraform 只引用、不管理它們：terraform destroy 不會刪除，用完要另外執行
+#   aws s3 rb s3://mvdis-artifacts-<account_id> --force
+#   aws s3 rb s3://mvdis-datalake-<account_id> --force
+manage_s3_buckets = false
+
 # 若實測 Learner Lab 不能建 CloudFront，打開下面這行：ALB 直接對外收 HTTP 80，
 # terraform output cloudfront_url 會變成 http://<ALB DNS>，實驗腳本不用改。
 # cloudfront_enabled = false
