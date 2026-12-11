@@ -15,7 +15,7 @@
 | `messaging.tf` | SQS `mvdis-scan`（保留 1 小時）＋`mvdis-scan-dlq`、SNS `mvdis-events`、alarm topic |
 | `lambda.tf` | `mvdis-dispatcher`（EventBridge 每分鐘）、`mvdis-notifier`（SNS filter `target=live`）、`mvdis-janitor`（每日台灣 04:00，VPC 內、Worker-SG） |
 | `database.tf` | RDS PostgreSQL 16 Multi-AZ、Secrets Manager（DB 帳密、Discord webhook 空殼） |
-| `storage.tf` | artifact bucket、資料湖 bucket、Glue `events` 表（dt partition projection）、Athena workgroup |
+| `storage.tf` | artifact bucket、資料湖 bucket（`manage_s3_buckets = false` 時改引用既有 bucket）、Glue `events` 表（dt partition projection）、Athena workgroup |
 | `monitoring.tf` | alarm：DLQ 有訊息、RDS CPU、worker ScanErrors |
 | `outputs.tf` | 使用者入口（`cloudfront_url`）、ALB DNS、Bastion IP、NAT public IP、佇列 URL、RDS endpoint… |
 | `tests/learner_lab.tftest.hcl` | `terraform test`：用 mock provider 檢查 CloudFront 開關、台數上限、NAT、`mvdis_live_url`（不需要 AWS 憑證） |
@@ -80,6 +80,20 @@ terraform apply
   跑 E3 6 台 worker 時改成 `api_min_size = api_max_size = 1`、`worker_max_size = 6`（1 + 1 + 6 + 1 = 9），跑完改回來。
 - `replay_enabled = true`、`worker_min_size = 2`：E3 要用 Replay 站；E2 要兩個 AZ 各有 worker。
 - `dispatcher_schedule_enabled = false`：避免和 Oracle VM 的單機版一起打官網、超過每分鐘 14 則。
+- `manage_s3_buckets = false`：Lab 的 SCP 拒絕 `s3:GetBucketObjectLockConfiguration`，Terraform 建好 bucket 後讀不回來（apply 失敗）。改成由你手動建立，Terraform 只用 data source 引用：
+  - **部署前**先建這兩個 bucket：
+    ```bash
+    ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+    aws s3 mb "s3://mvdis-artifacts-${ACCOUNT_ID}" --region us-east-1
+    aws s3 mb "s3://mvdis-datalake-${ACCOUNT_ID}" --region us-east-1
+    ```
+    名稱是 `<project>-artifacts-<account_id>`、`<project>-datalake-<account_id>`（`project` 預設 `mvdis`）；沒先建好的話 `terraform plan` 會因為找不到 bucket 而失敗。
+  - **`terraform destroy` 不會刪除這兩個 bucket**，用完要另外刪（`--force` 會連裡面的物件一起刪，原始資料要保留的話先 `aws s3 sync` 下來）：
+    ```bash
+    aws s3 rb "s3://mvdis-artifacts-${ACCOUNT_ID}" --force
+    aws s3 rb "s3://mvdis-datalake-${ACCOUNT_ID}" --force
+    ```
+  - 已經用 `true` apply 過（bucket 在 state 裡）再改成 `false` 時，先 `terraform state rm aws_s3_bucket.artifacts aws_s3_bucket.datalake`（加了 count 之後的位址是 `aws_s3_bucket.artifacts[0]`、`aws_s3_bucket.datalake[0]`），否則 plan 會把它們刪掉。
 - **CloudFront 不能建時**設 `cloudfront_enabled = false`：不建 CloudFront，ALB listener 預設動作直接轉給 API、ALB-SG 改收 0.0.0.0/0 的 80。**沒有 HTTPS、也沒有邊緣快取**。`terraform output cloudfront_url` 這時是 `http://<ALB DNS>`，`aws/experiments` 的腳本不用改。之後再改回 `true` 會重新建立 CloudFront。
 - **us-east-1 連不到官網時**把 `mvdis_live_url` 改指 live 轉發器（見 [`../deploy/single-host/README.md`](../deploy/single-host/README.md)），轉發器的 `ALLOWED_IPS` 要加上 `terraform output nat_public_ips` 列出的 IP。
 
@@ -151,6 +165,8 @@ terraform destroy
 
 S3 bucket 設了 `force_destroy`、Secrets Manager 的 `recovery_window_in_days = 0`、RDS `skip_final_snapshot`，所以 destroy 後可以立刻用同樣名稱重建。**RDS 的資料會一起消失**（契約第 10 節：DB 不是唯一來源，原始資料在 S3 也會被刪，需要的話先 `aws s3 sync` 下來）。
 
+`manage_s3_buckets = false`（Learner Lab）時，兩個 S3 bucket 不歸 Terraform 管理，destroy **不會**刪除它們，要另外 `aws s3 rb --force`（見上面「在 Learner Lab 部署」）。
+
 ## 6. 主要變數
 
 | 變數 | 預設 | 說明 |
@@ -168,6 +184,7 @@ S3 bucket 設了 `force_destroy`、Secrets Manager 的 `recovery_window_in_days 
 | `dispatcher_schedule_enabled` | `false` | dispatcher 每分鐘排程開關；確定只有這一份部署在送 live 任務時才開 |
 | `mvdis_live_url` | `https://www.mvdis.gov.tw` | worker 的 `MVDIS_LIVE_URL`；連不到官網時改指 live 轉發器 |
 | `single_nat_gateway` | `false` | 只建一個 NAT Gateway 省錢；E2 時要 `false` |
+| `manage_s3_buckets` | `true` | 由 Terraform 建立 S3 bucket；Learner Lab 設 `false`，改為手動 `aws s3 mb` 建立、data source 引用 |
 | `janitor_schedule_enabled` | `true` | janitor 每日排程開關 |
 
 完整清單見 `variables.tf`。

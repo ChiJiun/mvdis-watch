@@ -77,8 +77,23 @@ mock_provider "aws" {
 mock_provider "random" {}
 mock_provider "archive" {}
 
+# terraform test 也會讀根目錄的 terraform.tfvars（例如 Learner Lab 的設定）；
+# 這裡把會影響斷言的變數固定成 variables.tf 的預設值，測試結果才不會因為本機的 tfvars 而改變。
+# 優先順序：run 內的 variables > 這裡 > terraform.tfvars。
 variables {
-  admin_cidr = "203.0.113.10/32"
+  admin_cidr                  = "203.0.113.10/32"
+  cloudfront_enabled          = true
+  manage_s3_buckets           = true
+  single_nat_gateway          = false
+  max_running_instances       = null
+  replay_enabled              = false
+  api_min_size                = 2
+  api_max_size                = 6
+  worker_min_size             = 1
+  worker_max_size             = 5
+  db_multi_az                 = true
+  dispatcher_schedule_enabled = false
+  mvdis_live_url              = "https://www.mvdis.gov.tw"
 }
 
 # --- cloudfront_enabled ---
@@ -249,4 +264,75 @@ run "mvdis_live_url_rejects_http" {
   }
 
   expect_failures = [var.mvdis_live_url]
+}
+
+# --- manage_s3_buckets ---
+
+run "s3_buckets_managed_by_default" {
+  command = apply
+
+  assert {
+    condition     = length(aws_s3_bucket.artifacts) == 1 && length(aws_s3_bucket.datalake) == 1
+    error_message = "預設由 Terraform 建立兩個 bucket"
+  }
+
+  assert {
+    condition     = length(data.aws_s3_bucket.artifacts) == 0 && length(data.aws_s3_bucket.datalake) == 0
+    error_message = "manage_s3_buckets = true 時不該讀既有 bucket"
+  }
+
+  assert {
+    condition     = aws_s3_bucket.artifacts[0].bucket == "mvdis-artifacts-123456789012" && aws_s3_bucket.datalake[0].bucket == "mvdis-datalake-123456789012"
+    error_message = "bucket 名稱應為 <project>-<用途>-<account_id>"
+  }
+}
+
+run "s3_buckets_existing" {
+  command = apply
+
+  variables {
+    manage_s3_buckets = false
+  }
+
+  # mock 的 data source 會回傳隨機 id；這裡指定成和真實 AWS 一樣（data.aws_s3_bucket 的 id 就是 bucket 名稱）
+  override_data {
+    target = data.aws_s3_bucket.artifacts[0]
+    values = {
+      id     = "mvdis-artifacts-123456789012"
+      bucket = "mvdis-artifacts-123456789012"
+    }
+  }
+
+  override_data {
+    target = data.aws_s3_bucket.datalake[0]
+    values = {
+      id     = "mvdis-datalake-123456789012"
+      bucket = "mvdis-datalake-123456789012"
+    }
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket.artifacts) == 0 && length(aws_s3_bucket.datalake) == 0
+    error_message = "manage_s3_buckets = false 時不建立 bucket"
+  }
+
+  assert {
+    condition     = data.aws_s3_bucket.artifacts[0].bucket == "mvdis-artifacts-123456789012" && data.aws_s3_bucket.datalake[0].bucket == "mvdis-datalake-123456789012"
+    error_message = "data source 要用和 resource 相同的名稱引用既有 bucket"
+  }
+
+  assert {
+    condition     = output.artifact_bucket == "mvdis-artifacts-123456789012" && output.datalake_bucket == "mvdis-datalake-123456789012"
+    error_message = "output 要指向既有 bucket"
+  }
+
+  assert {
+    condition     = aws_s3_bucket_public_access_block.this["artifacts"].bucket == "mvdis-artifacts-123456789012" && aws_s3_bucket_lifecycle_configuration.datalake.bucket == "mvdis-datalake-123456789012"
+    error_message = "bucket 的附屬設定要套在既有 bucket 上"
+  }
+
+  assert {
+    condition     = aws_athena_workgroup.mvdis.configuration[0].result_configuration[0].output_location == "s3://mvdis-datalake-123456789012/athena-results/" && aws_glue_catalog_table.events.storage_descriptor[0].location == "s3://mvdis-datalake-123456789012/events/"
+    error_message = "Athena／Glue 要指向既有的資料湖 bucket"
+  }
 }

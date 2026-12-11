@@ -19,7 +19,7 @@ locals {
       {
         SCAN_QUEUE_URL     = aws_sqs_queue.scan.url
         EVENT_TOPIC_ARN    = aws_sns_topic.events.arn
-        RAW_BUCKET         = aws_s3_bucket.datalake.id
+        RAW_BUCKET         = local.datalake_bucket
         MVDIS_LIVE_URL     = var.mvdis_live_url
         WORKER_CONCURRENCY = tostring(var.worker_concurrency)
       },
@@ -40,7 +40,7 @@ locals {
     for name, env in local.service_env : name => replace(templatefile("${path.module}/templates/user_data.sh.tftpl", {
       name            = name
       region          = var.region
-      artifact_bucket = aws_s3_bucket.artifacts.id
+      artifact_bucket = local.artifact_bucket
       env             = env
       release_hash    = local.release_hash[name]
       log_group       = aws_cloudwatch_log_group.ec2[name].name

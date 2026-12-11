@@ -59,6 +59,12 @@ variable "single_nat_gateway" {
   default     = false
 }
 
+variable "manage_s3_buckets" {
+  description = "由 Terraform 建立 artifact／資料湖 bucket。Learner Lab 的 SCP 拒絕 s3:GetBucketObjectLockConfiguration 時設 false：先用 aws s3 mb 建好 <project>-artifacts-<account_id>、<project>-datalake-<account_id>，Terraform 改用 data source 引用，destroy 不會刪除它們。既有部署從 true 改成 false 前，要先 terraform state rm 這兩個 bucket。"
+  type        = bool
+  default     = true
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs 保留天數。"
   type        = number
