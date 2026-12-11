@@ -51,7 +51,4 @@ locals {
 
   # 把產物的 md5 放進 user data：產物一變，launch template 就出新版本並觸發 instance refresh。
   release_hash = { for name, path in local.ec2_artifacts : name => fileexists(path) ? filemd5(path) : "not-built" }
-
-  # 契約 §3：MVDIS_LIVE_URL 固定為官網 origin，不開放用變數修改
-  mvdis_live_url = "https://www.mvdis.gov.tw"
 }

@@ -1,15 +1,16 @@
+# cloudfront_enabled = false 時仍保留這個名稱，輸出 ALB 的 http 網址，aws/experiments 的腳本不用改
 output "cloudfront_url" {
-  description = "使用者入口（儀表板與 API）"
-  value       = "https://${aws_cloudfront_distribution.main.domain_name}"
+  description = "使用者入口（儀表板與 API）：有 CloudFront 時是 https://<CloudFront 網域>，沒有時是 http://<ALB DNS>"
+  value       = var.cloudfront_enabled ? "https://${aws_cloudfront_distribution.main[0].domain_name}" : "http://${aws_lb.api.dns_name}"
 }
 
 output "cloudfront_distribution_id" {
-  description = "清快取用：aws cloudfront create-invalidation --distribution-id <id> --paths '/*'"
-  value       = aws_cloudfront_distribution.main.id
+  description = "清快取用：aws cloudfront create-invalidation --distribution-id <id> --paths '/*'；cloudfront_enabled = false 時為 null"
+  value       = var.cloudfront_enabled ? aws_cloudfront_distribution.main[0].id : null
 }
 
 output "alb_dns_name" {
-  description = "ALB DNS；只收 CloudFront 帶 X-Origin-Verify 的請求，直接打會 403 或連不上"
+  description = "ALB DNS；有 CloudFront 時只收帶 X-Origin-Verify 的請求（直接打會 403 或連不上），沒有 CloudFront 時直接對外"
   value       = aws_lb.api.dns_name
 }
 

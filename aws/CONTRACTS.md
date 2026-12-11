@@ -48,7 +48,7 @@
 | `SCAN_QUEUE_URL` | dispatcher、worker | SQS 掃描佇列 |
 | `EVENT_TOPIC_ARN` | worker | SNS 釋位事件 topic |
 | `RAW_BUCKET` | worker | S3 資料湖 bucket |
-| `MVDIS_LIVE_URL` | worker | 官網 origin，固定 `https://www.mvdis.gov.tw`，只用於 `target=live` 任務 |
+| `MVDIS_LIVE_URL` | worker | 官網 origin，預設 `https://www.mvdis.gov.tw`；連不到官網時可改指 live 轉發器（Terraform 變數 `mvdis_live_url`）。只用於 `target=live` 任務 |
 | `REPLAY_BASE_URL` | worker | Replay 模擬站 origin，例如 `http://10.0.11.20:8080`，只用於 `target=replay` 任務；未設定時 worker 拒絕所有 replay 任務 |
 | `HOT_PER_TICK`、`COLD_PER_TICK` | dispatcher | 預設 11、3；必須是非負整數且合計 1–14，否則 dispatcher **拒絕執行**（記錯誤、不送任何任務） |
 | `DISCORD_SECRET_ARN` | notifier | secret 內容為 JSON `{"webhookUrl":"https://discord.com/api/webhooks/…"}` |

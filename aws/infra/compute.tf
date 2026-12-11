@@ -20,7 +20,7 @@ locals {
         SCAN_QUEUE_URL     = aws_sqs_queue.scan.url
         EVENT_TOPIC_ARN    = aws_sns_topic.events.arn
         RAW_BUCKET         = aws_s3_bucket.datalake.id
-        MVDIS_LIVE_URL     = local.mvdis_live_url
+        MVDIS_LIVE_URL     = var.mvdis_live_url
         WORKER_CONCURRENCY = tostring(var.worker_concurrency)
       },
       local.replay_base_url == null ? {} : { REPLAY_BASE_URL = local.replay_base_url },

@@ -8,16 +8,16 @@
 | 檔案 | 內容 |
 |---|---|
 | `network.tf` | VPC 10.0.0.0/16、雙 AZ 的 public／app／data subnet、每 AZ 一個 NAT Gateway、S3 Gateway Endpoint |
-| `security_groups.tf` | 鏈式 SG：ALB ← CloudFront prefix list、API ← ALB、RDS ← API／Worker／Bastion、Replay ← Worker／Bastion、22 只收 Bastion（Bastion 兼實驗主機） |
+| `security_groups.tf` | 鏈式 SG：ALB ← CloudFront prefix list（`cloudfront_enabled = false` 時改收 0.0.0.0/0）、API ← ALB、RDS ← API／Worker／Bastion、Replay ← Worker／Bastion、22 只收 Bastion（Bastion 兼實驗主機） |
 | `compute.tf` | worker ASG（SQS 積壓 target tracking）、API ASG（CPU target tracking）、Bastion、Replay（可選） |
 | `templates/user_data.sh.tftpl` | 裝 nodejs22、從 S3 抓 `releases/<name>.mjs`、systemd 執行、CloudWatch agent 收 log |
-| `edge.tf` | ALB（只放行帶 `X-Origin-Verify` 的請求）＋ CloudFront（遵守 origin 的 Cache-Control） |
+| `edge.tf` | ALB（只放行帶 `X-Origin-Verify` 的請求）＋ CloudFront（遵守 origin 的 Cache-Control）；`cloudfront_enabled = false` 時不建 CloudFront，ALB 全部轉給 API |
 | `messaging.tf` | SQS `mvdis-scan`（保留 1 小時）＋`mvdis-scan-dlq`、SNS `mvdis-events`、alarm topic |
 | `lambda.tf` | `mvdis-dispatcher`（EventBridge 每分鐘）、`mvdis-notifier`（SNS filter `target=live`）、`mvdis-janitor`（每日台灣 04:00，VPC 內、Worker-SG） |
 | `database.tf` | RDS PostgreSQL 16 Multi-AZ、Secrets Manager（DB 帳密、Discord webhook 空殼） |
 | `storage.tf` | artifact bucket、資料湖 bucket、Glue `events` 表（dt partition projection）、Athena workgroup |
 | `monitoring.tf` | alarm：DLQ 有訊息、RDS CPU、worker ScanErrors |
-| `outputs.tf` | CloudFront 網址、ALB DNS、Bastion IP、佇列 URL、RDS endpoint… |
+| `outputs.tf` | 使用者入口（`cloudfront_url`）、ALB DNS、Bastion IP、佇列 URL、RDS endpoint… |
 
 Learner Lab 不能建 IAM role／policy，這裡**沒有任何 `aws_iam_role`**：EC2 用 `LabInstanceProfile`，Lambda 用 `LabRole`（data source 取 ARN）。
 
@@ -62,12 +62,25 @@ Terraform 會自動找下列檔案（契約第 2 節），**有就部署、沒�
 ```bash
 cd aws/infra
 cp terraform.tfvars.example terraform.tfvars   # 填 admin_cidr（你的 IP/32）
+# 在 Learner Lab 部署改用：cp terraform.tfvars.learnerlab.example terraform.tfvars
 terraform init
 terraform plan
 terraform apply
 ```
 
 全新建立約 15–25 分鐘（RDS Multi-AZ 與 CloudFront 最久）。
+
+### 在 Learner Lab 部署
+
+`terraform.tfvars.learnerlab.example` 是配合 Learner Lab 限制的設定（issue #17），每一項都有註解說明原因：
+
+- `db_multi_az = false`：Learner Lab 的 RDS 不支援 Multi-AZ，E2 不做 RDS 主備切換。
+- `replay_enabled = true`、`worker_min_size = 2`、`worker_max_size = 5`、`api_max_size = 4`：同時最多約 9 台 EC2。
+- `dispatcher_schedule_enabled = false`：避免和 Oracle VM 的單機版一起打官網、超過每分鐘 14 則。
+- **CloudFront 不能建時**設 `cloudfront_enabled = false`：不建 CloudFront，ALB listener 預設動作直接轉給 API、ALB-SG 改收 0.0.0.0/0 的 80。**沒有 HTTPS、也沒有邊緣快取**。`terraform output cloudfront_url` 這時是 `http://<ALB DNS>`，`aws/experiments` 的腳本不用改。之後再改回 `true` 會重新建立 CloudFront。
+- **us-east-1 連不到官網時**把 `mvdis_live_url` 改指 live 轉發器（見 [`../deploy/single-host/README.md`](../deploy/single-host/README.md)），轉發器的 `ALLOWED_IPS` 要加上 NAT Gateway 的 public IP。
+
+Learner Lab 的 NAT Gateway、ALB、RDS 在 session 結束後仍會計費，用完記得 `terraform destroy`。
 
 ### 部署後要手動做的事
 
@@ -106,15 +119,15 @@ SELECT kind, count(*) FROM mvdis_datalake.events WHERE dt >= '2026-11-01' GROUP 
   Bastion 預設 `t3.micro`（1 GiB 記憶體）。在上面 `pip install` 實驗相依套件或出圖時若記憶體不足，把 `bastion_instance_type` 改成 `t3.small` 再 apply。
 - **E2 高可用**：用 `aws/experiments/e2_ha/fault_inject.py` 執行，它**只終止 worker ASG 與 API ASG 在 AZ-a 的 instance**，並觸發 RDS 強制主備切換（`aws rds reboot-db-instance --db-instance-identifier "$(terraform output -raw rds_identifier)" --force-failover`）。
   > Bastion 與 Replay 雖然也在 AZ-a，但都不屬於 ASG，**不會被關，也不要手動關**：關掉 Bastion 會中斷實驗腳本本身；關掉 Replay 會讓所有 replay 任務失敗，量到的會是「外部網站掛掉」而不是 AZ 故障。若要手動操作，也只停這兩個 ASG 的 instance（`terraform output private_subnet_ids` 可對照哪個 subnet 屬於 AZ-a）。
-- **E3 speedup**：`terraform.tfvars` 設 `replay_enabled = true` 後 apply：建立 Replay 站，worker 的環境變數多一個 `REPLAY_BASE_URL=http://10.0.10.200:8080`（launch template 變更會滾動替換 worker）。`MVDIS_LIVE_URL` 固定是官網，不能改；replay 任務只會打 `REPLAY_BASE_URL`（契約 §4.2）。固定台數時先暫停擴縮，避免 target tracking 干擾：
+- **E3 speedup**：`terraform.tfvars` 設 `replay_enabled = true` 後 apply：建立 Replay 站，worker 的環境變數多一個 `REPLAY_BASE_URL=http://10.0.10.200:8080`（launch template 變更會滾動替換 worker）。`MVDIS_LIVE_URL` 由變數 `mvdis_live_url` 決定，預設官網，us-east-1 連不到官網時可改指 live 轉發器；replay 任務只會打 `REPLAY_BASE_URL`（契約 §4.2），`REPLAY_BASE_URL` 不能指向轉發器。固定台數時先暫停擴縮，避免 target tracking 干擾：
   ```bash
   aws autoscaling suspend-processes --auto-scaling-group-name mvdis-worker-asg --scaling-processes AlarmNotification
   aws autoscaling set-desired-capacity --auto-scaling-group-name mvdis-worker-asg --desired-capacity 4
   ```
   `desired_capacity` 在 Terraform 裡設為 `ignore_changes`，之後 apply 不會蓋回去。
-- dispatcher 一律只送 live 任務（每分鐘 ≤ 14 則），replay 任務由實驗腳本直接灌佇列。實驗期間不想混入 live 任務時設 `dispatcher_schedule_enabled = false`。
+- dispatcher 一律只送 live 任務（每分鐘 ≤ 14 則），replay 任務由實驗腳本直接灌佇列。`dispatcher_schedule_enabled` 預設 `false`：每分鐘 14 則是**所有部署加總**的上限（Oracle VM 的單機版也在打官網），確定只有這一份部署在送 live 任務時才設成 `true`。
 
-> ⚠️ Learner Lab 對同時執行的 instance 數量與 instance 類型有限制（請以 Lab 的 Readme 為準）。全開時是 Bastion 1 + API 2 + worker 最多 8 + Replay 1 = 12 台；若超過上限，E3 跑 8 台 worker 時可暫時把 `api_min_size` 降為 1。
+> ⚠️ Learner Lab 同時執行的 instance 約以 9 台為上限（請以 Lab 的 Readme 為準），所以 `worker_max_size` 預設 5：Bastion 1 + API 2 + worker 5 + Replay 1 = 9 台。API ASG 擴到 `api_max_size` 時會超過，E3 跑滿 worker 時不要同時對 API 加壓；需要更多 worker 時可暫時把 `api_min_size` 降為 1。
 
 ## 4. 拆除
 
@@ -132,13 +145,15 @@ S3 bucket 設了 `force_destroy`、Secrets Manager 的 `recovery_window_in_days 
 |---|---|---|
 | `admin_cidr` | （必填） | SSH 來源，不能是 0.0.0.0/0 |
 | `key_name` | `vockey` | EC2 key pair |
-| `db_multi_az` | `true` | RDS Multi-AZ |
-| `worker_min_size`／`worker_max_size` | 1／8 | worker ASG |
+| `cloudfront_enabled` | `true` | 是否建 CloudFront；`false` 時 ALB 直接對外 HTTP 80，`cloudfront_url` 輸出 `http://<ALB DNS>` |
+| `db_multi_az` | `true` | RDS Multi-AZ（Learner Lab 要設 `false`） |
+| `worker_min_size`／`worker_max_size` | 1／5 | worker ASG |
 | `worker_backlog_per_instance_target` | 50 | 每台 worker 的目標積壓訊息數 |
 | `api_min_size`／`api_max_size` | 2／6 | API ASG |
 | `replay_enabled` | `false` | 是否建 Replay 站；開啟時 worker 才有 `REPLAY_BASE_URL` |
 | `hot_per_tick`、`cold_per_tick` | 11、3 | dispatcher；hot+cold ≤ 14（plan 時檢查） |
-| `dispatcher_schedule_enabled` | `true` | dispatcher 每分鐘排程開關 |
+| `dispatcher_schedule_enabled` | `false` | dispatcher 每分鐘排程開關；確定只有這一份部署在送 live 任務時才開 |
+| `mvdis_live_url` | `https://www.mvdis.gov.tw` | worker 的 `MVDIS_LIVE_URL`；連不到官網時改指 live 轉發器 |
 | `janitor_schedule_enabled` | `true` | janitor 每日排程開關 |
 
 完整清單見 `variables.tf`。
