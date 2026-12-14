@@ -363,6 +363,9 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
         ("learnerlab", f"As deployed on Learner Lab: {deployment_label(lab.get('assumptions', {}))}", platform_parts(lab)),
     ]
     totals = {k: sum(p.values()) for k, _, p in deps}
+    # CloudFront 預設 0，Learner Lab 也無法建立 CloudFront；沒有金額時標籤不要寫 CloudFront，免得像是有部署
+    has_cf = any(r.get("platformFixed", {}).get("cloudfront", 0) > 0 for d in (proposed, lab) for r in d["rows"])
+    names = [("Secrets Manager + CloudFront" if has_cf else "Secrets Manager") if k == "other" else n for k, n in PLATFORM_PARTS]
     fig, ax = plt.subplots(figsize=(9, 4.6))
     h = 0.38
     ys = list(range(len(PLATFORM_PARTS)))[::-1]  # 第一項在最上面
@@ -373,7 +376,7 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
         ax.barh([y + off for y in ys], vals, height=h, color=DEPLOY_COLOR[key], edgecolor=SURFACE, linewidth=2, label=label)
         for y, v in zip(ys, vals):
             ax.annotate(usd(v), (v, y + off), textcoords="offset points", xytext=(4, 0), va="center", color=TEXT, fontsize=8)
-    ax.set_yticks(ys, [name for _, name in PLATFORM_PARTS])
+    ax.set_yticks(ys, names)
     ax.set_xlim(0, vmax * 1.18)
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"${v:g}"))
     ax.set_xlabel("Monthly fixed cost (USD)")
@@ -387,7 +390,10 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
     )
     ax.set_title(title.replace("$", r"\$"), loc="left")  # 兩個以上的 $ 會被 matplotlib 當成數學式
     ax.legend(loc="lower right")
-    fig.text(0.01, -0.02, f"Fixed platform cost only (excludes per-scan cost). Prices as of {prices_as_of(proposed)}, us-east-1, on-demand.", color=TEXT2, fontsize=9)
+    note = f"Fixed platform cost only (excludes per-scan cost). Prices as of {prices_as_of(proposed)}, us-east-1, on-demand."
+    if not has_cf:
+        note += " CloudFront not included (unavailable on Learner Lab)."
+    fig.text(0.01, -0.02, note, color=TEXT2, fontsize=9)
     fig.tight_layout()
     return save(fig, out, "e4_platform.png")
 

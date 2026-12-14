@@ -26,7 +26,7 @@ python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --work
 ```bash
 python e4_cost/cost_model.py --lambda-memory-mb 512       --name e4-sens-lambda512   # Lambda 記憶體加倍
 python e4_cost/cost_model.py --worker-instance-type t3.small --name e4-sens-t3small  # worker 改 t3.small
-python e4_cost/cost_model.py --html-kb 15                 --name e4-sens-gzip        # 官網若回 gzip
+python e4_cost/cost_model.py --html-kb 93                 --name e4-sens-nogzip      # 官網若不壓縮（NAT 流量上限）
 ```
 
 ## 三種模型
