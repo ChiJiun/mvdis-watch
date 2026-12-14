@@ -687,6 +687,8 @@ class TestDryRuns(TmpResults):
                 mock.patch.object(asg_mod, "running_instance_ids", return_value=running), \
                 mock.patch.object(asg_mod, "queue_depth", return_value={"visible": 0, "inFlight": 0, "delayed": 0}), \
                 mock.patch.object(asg_mod, "set_fixed_capacity") as set_cap, \
+                mock.patch.object(asg_mod, "wait_in_service", return_value=False), \
+                mock.patch.object(asg_mod, "time"), \
                 mock.patch.object(asg_mod, "restore_capacity") as restore, \
                 mock.patch.object(db_mod, "connect") as connect, \
                 redirect_stdout(io.StringIO()):
