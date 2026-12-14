@@ -48,9 +48,9 @@ DEFAULTS = {
     # 原型在 Cloudflare 實測：一次 cron（14 組）CPU 最壞 6.45 ms
     "cfCpuMsPerInvocationWorst": 6.45,
     "cfScansPerInvocationMeasured": 14,
-    # 走 NAT Gateway 的官網頁面大小。NAT 依實際傳輸位元組計費；fixture 未壓縮 68–93 KB（available.html 93 KB），
-    # 官網是否回 gzip 沒有驗證，這裡保守用未壓縮的最大值
-    "htmlKbPerScan": 93.0,
+    # 走 NAT Gateway 的官網頁面大小。NAT 依實際傳輸位元組計費。2026-12-14 實測官網回 Content-Encoding: gzip；
+    # fixture 未壓縮 68–93 KB，gzip 後 12.5–13.5 KB（available.html 93 KB → 13.5 KB），取最大值進位成 14 KB
+    "htmlKbPerScan": 14.0,
     "rawKbPerScanGz": 15.0,  # 存 S3 的 gzip 原始頁面
     "workerConcurrency": 5,  # 契約 WORKER_CONCURRENCY 預設
     "workerInstanceType": "t3.micro",

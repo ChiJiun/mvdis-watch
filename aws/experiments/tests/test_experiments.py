@@ -555,7 +555,7 @@ class TestCost(TmpResults):
         self.assertEqual(res["assumptions"]["publicIpv4Count"], 3)
 
     def test_html_kb_scales_nat_data_only(self):
-        a93 = dict(self.cm.DEFAULTS)
+        a93 = dict(self.cm.DEFAULTS, htmlKbPerScan=93.0)
         a15 = dict(self.cm.DEFAULTS, htmlKbPerScan=15.0)
         r93, r15 = self.cm.ec2_model(self.P, a93, 14), self.cm.ec2_model(self.P, a15, 14)
         self.assertAlmostEqual(r15["scanning"]["natData"], r93["scanning"]["natData"] * 15 / 93)
