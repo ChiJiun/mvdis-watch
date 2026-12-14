@@ -19,6 +19,12 @@
   - platform：加上兩種 AWS 模型都要付的固定成本（RDS、NAT Gateway、ALB、API ASG 2 台、
     公有 IPv4 位址、Secrets Manager、CloudFront）。預設是提案架構（RDS Multi-AZ、2 個 NAT）；
     Learner Lab 實際部署用 --rds-single-az --nat-gateways 1
+    公有 IPv4 位址、Secrets Manager、CloudFront）
+
+平台配置（--platform）：
+  production   正式設計：RDS Multi-AZ、每個 AZ 一個 NAT（預設）
+  learner-lab  實驗實際部署（aws/infra/terraform.tfvars.learnerlab.example）：RDS 單一 AZ，其餘相同
+  兩種配置的平台固定成本會一起印出來對照；--nat-gateways 1 可估 single_nat_gateway 的省法。
 """
 from __future__ import annotations
 
@@ -73,6 +79,14 @@ DEFAULTS = {
     # CloudFront 的量取決於公開 API 的使用量，不是掃描量；預設 0，有流量估計時再填
     "cloudfrontRequestsPerMonth": 0,
     "cloudfrontGbPerMonth": 0.0,
+    "rdsMultiAz": True,
+}
+
+# 平台配置只覆寫和 DEFAULTS 不同的假設
+PLATFORMS: Dict[str, Dict[str, Any]] = {
+    "production": {"rdsMultiAz": True},
+    # Learner Lab 的 RDS 不能 Multi-AZ（issue #17）；NAT 仍是 2 個（E2 需要），API 2 台
+    "learner-lab": {"rdsMultiAz": False},
 }
 
 
@@ -228,7 +242,12 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
 
     P = load_prices(a.prices)
-    assume = dict(DEFAULTS)
+    assume = dict(DEFAULTS, **PLATFORMS[a.platform])
+    if a.nat_gateways is not None:
+        if a.nat_gateways < 0:
+            raise SystemExit("--nat-gateways 必須 >= 0")
+        assume["natGateways"] = a.nat_gateways
+        assume["publicIpv4Count"] = a.nat_gateways + 2  # 每個 NAT 一個 EIP＋ALB 每個 AZ 一個
     if a.from_e3:
         assume.update(assumptions_from_e3(a.from_e3))
     if a.scan_wall_ms:
@@ -266,7 +285,13 @@ def main(argv=None) -> int:
             f"{r['scansPerMinute']:>6.0f} {r['model']:<11} ${r['scanningMonthly']:>9.2f} ${r['per1000Scans']:>9.4f}"
             f" ${r['platformMonthly']:>11.2f} ${r['per1000ScansWithPlatform']:>11.4f}  {extra}"
         )
-    write_result("e4", a.name, {"dryRun": a.dry_run, "pricesAsOf": P["asOf"], "assumptions": assume, "rows": rows})
+    print("平台固定成本（月）：")
+    for name in sorted(PLATFORMS):
+        f = platform_fixed(P, dict(assume, **PLATFORMS[name]))
+        mark = "  ← 上表使用" if name == a.platform else ""
+        print(f"  {name:<12} ${sum(f.values()):>8.2f}  " + "、".join(f"{k} ${v:.2f}" for k, v in f.items() if v) + mark)
+    write_result("e4", a.name, {"dryRun": a.dry_run, "pricesAsOf": P["asOf"], "platform": a.platform,
+                                "assumptions": assume, "rows": rows})
     return 0
 
 

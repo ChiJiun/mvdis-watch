@@ -7,6 +7,7 @@ python e4_cost/cost_model.py --name e4-proposed                  # 提案架構�
 python e4_cost/cost_model.py --rds-single-az --nat-gateways 1 --name e4-learnerlab   # Learner Lab 實際部署
 python e4_cost/cost_model.py --from-e3 results/e3/<prefix>.json  # 用 E3 實測的單次掃描時間
 python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --worker-instance-type t3.small
+python e4_cost/cost_model.py --platform learner-lab --name e4-cost-learner-lab   # 實驗實際部署的配置
 ```
 
 敏感度分析（以提案架構為基準，一次只改一個假設）：
@@ -46,10 +47,12 @@ bastion 只在實驗時開，不列入。
 
 終端機印出對照表，`results/e4/<name>.json` 有每個模型的成本分項（`scanning`、`platformFixed`），出圖腳本畫成 `e4_cost.png`。
 
-## 價格與假設（**報告引用前要校正**）
+## 價格與假設
 
-- `prices.json` 是 us-east-1 隨需牌價，取自撰寫時已知的公開價格，**尚未對照當期 AWS Pricing Calculator 與 Cloudflare 價目表**，
-  `asOf` 標為「未校正」。引用前逐項核對並更新 `asOf`。
+- `prices.json` 是 us-east-1 隨需牌價，**2026-12-14 已逐項對照官方價格資料校正**（AWS Price List 與 AWS 定價頁的公開 JSON、
+  Cloudflare Workers 價目與限制頁），來源寫在 `_sources`。校正結果：AWS 各項都和原本的數字相同；
+  Cloudflare 付費方案的 subrequest 上限從 1,000 改成 10,000（不影響三個情境的結果）；RDS 儲存的鍵改成 gp3（infra 用 gp3，單價和 gp2 相同）。
+  報告引用時寫上 `asOf` 的日期；之後若重新校正，記得一併更新 `asOf` 與 `_sources`。
 - 不含免費方案額度（Learner Lab 帳單也不適用一般帳號的免費額度）。
 - 單次掃描時間預設 800 ms 是假設值；跑完 E3 後用 `--from-e3`（取最大台數那一輪的服務時間 p50）。
 - Cloudflare 的「CPU 最壞 6.45 ms」解讀為**每次 cron 呼叫（14 組）**的 CPU 時間；如果原始量測其實是每組，
