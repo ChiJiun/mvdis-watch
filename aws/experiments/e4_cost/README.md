@@ -3,21 +3,20 @@
 比較三種執行模型的**每千次掃描成本**與**月成本**。純計算，不連 AWS。
 
 ```bash
-python e4_cost/cost_model.py                                     # 預設假設
+python e4_cost/cost_model.py --name e4-proposed                  # 提案架構（預設）：RDS Multi-AZ、2 個 NAT
+python e4_cost/cost_model.py --rds-single-az --nat-gateways 1 --name e4-learnerlab   # Learner Lab 實際部署
 python e4_cost/cost_model.py --from-e3 results/e3/<prefix>.json  # 用 E3 實測的單次掃描時間
 python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --worker-instance-type t3.small
 python e4_cost/cost_model.py --platform learner-lab --name e4-cost-learner-lab   # 實驗實際部署的配置
 ```
 
-## 平台配置（`--platform`）
+敏感度分析（以提案架構為基準，一次只改一個假設）：
 
-| 配置 | 和預設的差別 | 平台固定成本（月，2026-12-14 價格） |
-|---|---|---|
-| `production`（預設） | 正式設計：RDS Multi-AZ、2 個 NAT、API 2 台 | $150.71 |
-| `learner-lab` | RDS 單一 AZ（Learner Lab 不能 Multi-AZ，issue #17），其餘相同 | $135.27 |
-
-兩種配置的平台固定成本每次都會一起印出來對照。報告建議兩者並列：`production` 是設計上的成本，
-`learner-lab` 是實驗實際跑的環境。`--nat-gateways 1` 可估 `single_nat_gateway = true` 省下的 NAT 時數與 EIP（E2 時不能這樣設）。
+```bash
+python e4_cost/cost_model.py --lambda-memory-mb 512       --name e4-sens-lambda512   # Lambda 記憶體加倍
+python e4_cost/cost_model.py --worker-instance-type t3.small --name e4-sens-t3small  # worker 改 t3.small
+python e4_cost/cost_model.py --html-kb 15                 --name e4-sens-gzip        # 官網若回 gzip
+```
 
 ## 三種模型
 
@@ -31,8 +30,8 @@ python e4_cost/cost_model.py --platform learner-lab --name e4-cost-learner-lab  
 Lambda 每次 2 次：Send＋Delete，Receive 由事件來源的長輪詢負責，另列 `sqsPolling`，不重複計算）、
 NAT Gateway 資料處理（每次 93 KB 的官網頁面，見下方假設）、S3（gzip 原始頁面＋PUT）、CloudWatch Logs（每次掃描約 1 KB 的 log，假設值）。
 
-**平台固定成本**（兩種 AWS 模型相同，單獨列出）：RDS db.t3.micro（`production` 為 Multi-AZ）、2 個 NAT Gateway、ALB、API ASG 2 台、
-公有 IPv4 位址（2 個 NAT 的 EIP＋ALB 每個 AZ 一個，共 4 個，每個 $0.005／小時，約 $15／月，和 NAT 時數同一量級）、
+**平台固定成本**（兩種 AWS 模型相同，單獨列出）：RDS db.t3.micro（gp3 儲存）、NAT Gateway、ALB、API ASG 2 台、
+公有 IPv4 位址（每個 NAT 一個 EIP＋ALB 每個 AZ 一個，2 個 NAT 時共 4 個，每個 $0.005／小時，約 $15／月，和 NAT 時數同一量級）、
 Secrets Manager（2 個 secret）、CloudFront（取決於公開 API 的流量，預設 0，有估計時改 `DEFAULTS` 的 `cloudfrontRequestsPerMonth`／`cloudfrontGbPerMonth`）。
 bastion 只在實驗時開，不列入。
 
@@ -59,6 +58,7 @@ bastion 只在實驗時開，不列入。
 - Cloudflare 的「CPU 最壞 6.45 ms」解讀為**每次 cron 呼叫（14 組）**的 CPU 時間；如果原始量測其實是每組，
   把 `DEFAULTS['cfScansPerInvocationMeasured']` 改成 1。報告引用時要附上這個數字的出處（原型的量測紀錄）。
 - NAT 流量用每頁 93 KB：fixture 的未壓縮大小是 68–93 KB，官網是否以 gzip 傳輸沒有驗證（NAT 依實際傳輸位元組計費），
-  所以取未壓縮的最大值，是保守的上限。若確認有 gzip，改 `DEFAULTS['htmlKbPerScan']`（約 15 KB）。
+  所以取未壓縮的最大值，是保守的上限。若確認有 gzip，加 `--html-kb 15`。
+- CloudWatch Logs 的儲存以 14 天計（`logRetentionMonths = 14/30`），和 `infra/variables.tf` 的 `log_retention_days` 預設一致。
 - Cloudflare 模型沒有算 D1 的讀寫額度（原型已把每次 cron 的 D1 查詢壓在 50 次以內），也沒有 S3／NAT（原型不存原始頁面），
   所以「每千次成本」的對照不是完全同功能，報告要說明 AWS 版多了資料湖與高可用。

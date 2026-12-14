@@ -504,29 +504,40 @@ class TestCost(TmpResults):
         self.assertAlmostEqual(f["secretsManager"], 0.8)
         self.assertEqual(f["cloudfront"], 0)
 
-    def test_learner_lab_platform_uses_single_az_rds(self):
-        h = self.P["hoursPerMonth"]
-        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
-        lab = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["learner-lab"]))
-        self.assertAlmostEqual(prod["rds"], self.P["rds"]["db.t3.micro.multiAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthMultiAz"])
-        self.assertAlmostEqual(lab["rds"], self.P["rds"]["db.t3.micro.singleAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthSingleAz"])
-        self.assertLess(lab["rds"], prod["rds"])
-        self.assertEqual({k: v for k, v in lab.items() if k != "rds"}, {k: v for k, v in prod.items() if k != "rds"})
+    def test_rds_single_az_is_half_of_multi_az(self):
+        # us-east-1 PostgreSQL：db.t3.micro 0.018 vs 0.036／小時、gp3 0.115 vs 0.23／GB-月，Single-AZ 剛好一半
+        multi = self.cm.platform_fixed(self.P, self.cm.DEFAULTS)["rds"]
+        single = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, rdsMultiAz=False))["rds"]
+        self.assertAlmostEqual(multi, 0.036 * 730 + 20 * 0.23)
+        self.assertAlmostEqual(single, multi / 2)
 
-    def test_cli_platform_and_nat_override(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertEqual(self.cm.main(["--scenarios", "14", "--platform", "learner-lab", "--nat-gateways", "1", "--name", "lab"]), 0)
-        self.assertIn("平台配置 learner-lab", out.getvalue())
-        self.assertIn("production", out.getvalue())  # 兩種配置都列出來對照
-        # 以 learner-lab 為主時，對照的 production 仍要用 Multi-AZ（不能繼承 learner-lab 的覆寫）
-        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
-        self.assertIn(f"rds ${prod['rds']:.2f}", out.getvalue())
+    def test_single_nat_also_drops_one_public_ipv4(self):
+        a = dict(self.cm.DEFAULTS, natGateways=1)
+        f = self.cm.platform_fixed(self.P, a)
+        self.assertAlmostEqual(f["natHours"], 1 * self.P["natGateway"]["perHour"] * 730)
+        self.assertAlmostEqual(f["publicIpv4"], 3 * 0.005 * 730)
+
+    def test_cli_learner_lab_flags(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.cm.main(["--dry-run", "--scenarios", "14", "--rds-single-az", "--nat-gateways", "1", "--name", "lab"]), 0)
         with open(os.path.join(self.tmp, "e4", "lab.json"), encoding="utf-8") as f:
-            res = json.load(f)
-        self.assertEqual(res["platform"], "learner-lab")
-        self.assertEqual(res["assumptions"]["natGateways"], 1)
-        self.assertEqual(res["assumptions"]["publicIpv4Count"], 3)
+            assume = json.load(f)["assumptions"]
+        self.assertFalse(assume["rdsMultiAz"])
+        self.assertEqual(assume["natGateways"], 1)
+
+    def test_html_kb_scales_nat_data_only(self):
+        a93 = dict(self.cm.DEFAULTS)
+        a15 = dict(self.cm.DEFAULTS, htmlKbPerScan=15.0)
+        r93, r15 = self.cm.ec2_model(self.P, a93, 14), self.cm.ec2_model(self.P, a15, 14)
+        self.assertAlmostEqual(r15["scanning"]["natData"], r93["scanning"]["natData"] * 15 / 93)
+        self.assertEqual(r15["scanning"]["workerCompute"], r93["scanning"]["workerCompute"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.cm.main(["--dry-run", "--scenarios", "14", "--html-kb", "15", "--name", "gz"]), 0)
+        with open(os.path.join(self.tmp, "e4", "gz.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["assumptions"]["htmlKbPerScan"], 15.0)
+
+    def test_log_retention_matches_terraform_default(self):
+        self.assertAlmostEqual(self.cm.DEFAULTS["logRetentionMonths"] * 30, 14)
 
     def test_per_1000_is_monthly_over_scans(self):
         rows = self.cm.run(self.P, dict(self.cm.DEFAULTS), [14])
