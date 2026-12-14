@@ -30,7 +30,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
+from matplotlib.ticker import FuncFormatter, StrMethodFormatter  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "results")
@@ -289,28 +289,28 @@ def plot_e3(d: Dict[str, Any], out: str) -> str:
 
 
 def plot_e4(d: Dict[str, Any], out: str) -> str:
+    """線性刻度的分組長條圖。長條長度 = 金額，所以不用對數軸；$0 不畫長條，只在零線上標「$0」。"""
     rows = d["rows"]
     scen = sorted({r["scansPerMinute"] for r in rows})
     models = ["cloudflare", "ec2-asg", "lambda"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2))
     w = 0.26
-    for ax, key, ylabel, title in (
-        (axes[0], "per1000Scans", "Cost per 1,000 scans (USD, log)", "Marginal scanning cost per 1,000 scans"),
-        (axes[1], "platformMonthly", "Monthly cost (USD, log)", "Monthly cost incl. fixed platform"),
+    for ax, key, ylabel, title, fmt, tick in (
+        (axes[0], "per1000Scans", "Cost per 1,000 scans (USD)", "Marginal scanning cost per 1,000 scans",
+         lambda v: f"${v:.4f}" if v < 0.001 else f"${v:.3f}", "${x:.3f}"),
+        (axes[1], "platformMonthly", "Monthly cost (USD)", "Monthly cost incl. fixed platform",
+         lambda v: f"${v:,.0f}", "${x:,.0f}"),
     ):
+        top = max(r[key] for r in rows)
         for j, m in enumerate(models):
-            vals = []
-            for s in scen:
-                r = next(x for x in rows if x["model"] == m and x["scansPerMinute"] == s)
-                vals.append(max(r[key], 1e-4))  # 對數軸不能畫 0；Cloudflare 免費方案標註 $0
+            vals = [next(x for x in rows if x["model"] == m and x["scansPerMinute"] == s)[key] for s in scen]
             xs = [i + (j - 1) * w for i in range(len(scen))]
             ax.bar(xs, vals, width=w, color=MODEL_COLOR[m], edgecolor=SURFACE, linewidth=2, label=MODEL_LABEL[m])
             for x, v in zip(xs, vals):
-                txt = "$0" if v <= 1e-4 else (f"${v:.4f}" if v < 0.001 else f"${v:.3f}" if v < 1 else f"${v:.0f}")
+                txt = "$0" if v == 0 else fmt(v)
                 ax.annotate(txt, (x, v), textcoords="offset points", xytext=(0, 3), ha="center", color=TEXT, fontsize=8)
-        ax.set_yscale("log")
-        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"${v:g}"))
-        ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.set_ylim(0, top * 1.15)
+        ax.yaxis.set_major_formatter(StrMethodFormatter(tick))
         ax.set_xticks(range(len(scen)), [f"{s:.0f} scans/min" for s in scen])
         ax.set_ylabel(ylabel)
         ax.set_title(f"{tag(d)}E4 {title}")
@@ -321,7 +321,7 @@ def plot_e4(d: Dict[str, Any], out: str) -> str:
     fig.text(
         0.01, -0.02,
         f"Prices as of {prices_as_of(d)} (us-east-1, on-demand); scan wall time {a.get('scanWallMs', '?')} ms; "
-        f"platform: {deployment_label(a)}",
+        f"platform: {deployment_label(a)}. Cloudflare at 14 scans/min fits the free plan ($0, no bar).",
         color=TEXT2, fontsize=9,
     )
     fig.tight_layout()
@@ -363,6 +363,9 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
         ("learnerlab", f"As deployed on Learner Lab: {deployment_label(lab.get('assumptions', {}))}", platform_parts(lab)),
     ]
     totals = {k: sum(p.values()) for k, _, p in deps}
+    # CloudFront 預設 0，Learner Lab 也無法建立 CloudFront；沒有金額時標籤不要寫 CloudFront，免得像是有部署
+    has_cf = any(r.get("platformFixed", {}).get("cloudfront", 0) > 0 for d in (proposed, lab) for r in d["rows"])
+    names = [("Secrets Manager + CloudFront" if has_cf else "Secrets Manager") if k == "other" else n for k, n in PLATFORM_PARTS]
     fig, ax = plt.subplots(figsize=(9, 4.6))
     h = 0.38
     ys = list(range(len(PLATFORM_PARTS)))[::-1]  # 第一項在最上面
@@ -373,7 +376,7 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
         ax.barh([y + off for y in ys], vals, height=h, color=DEPLOY_COLOR[key], edgecolor=SURFACE, linewidth=2, label=label)
         for y, v in zip(ys, vals):
             ax.annotate(usd(v), (v, y + off), textcoords="offset points", xytext=(4, 0), va="center", color=TEXT, fontsize=8)
-    ax.set_yticks(ys, [name for _, name in PLATFORM_PARTS])
+    ax.set_yticks(ys, names)
     ax.set_xlim(0, vmax * 1.18)
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"${v:g}"))
     ax.set_xlabel("Monthly fixed cost (USD)")
@@ -387,7 +390,10 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
     )
     ax.set_title(title.replace("$", r"\$"), loc="left")  # 兩個以上的 $ 會被 matplotlib 當成數學式
     ax.legend(loc="lower right")
-    fig.text(0.01, -0.02, f"Fixed platform cost only (excludes per-scan cost). Prices as of {prices_as_of(proposed)}, us-east-1, on-demand.", color=TEXT2, fontsize=9)
+    note = f"Fixed platform cost only (excludes per-scan cost). Prices as of {prices_as_of(proposed)}, us-east-1, on-demand."
+    if not has_cf:
+        note += " CloudFront not included (unavailable on Learner Lab)."
+    fig.text(0.01, -0.02, note, color=TEXT2, fontsize=9)
     fig.tight_layout()
     return save(fig, out, "e4_platform.png")
 
