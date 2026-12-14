@@ -25,7 +25,8 @@ aws events enable-rule --name mvdis-dispatch-every-minute
 
 **台數上限**：腳本直接改 ASG 的 min/max，會繞過 Terraform 的 `worker_max_size`／`max_running_instances` 檢查，
 所以開跑前自己檢查「worker 以外的 instance＋最大的 n ≤ `--max-running-instances`」（預設 9，Learner Lab），超過就不跑。
-實跑時「worker 以外」= 帳號內 pending／running 的 EC2 − worker ASG 目前的 instance（需要 `ec2:DescribeInstances`）；
+實跑時「worker 以外」= 帳號內 pending／running 的 EC2 中不屬於 worker ASG 的台數（以 instance ID 比對，
+正在終止的 worker 不會被多扣；需要 `ec2:DescribeInstances`）；
 乾跑不連 AWS，用 `--assume-other-instances`（預設 3 = Bastion＋API 1 台＋Replay）估算。
 Learner Lab 跑 E3 前照 `aws/infra/terraform.tfvars.learnerlab.example` 把 API 固定成 1 台（1＋1＋1＋6 = 9）；
 一般帳號要測 8 台時加 `--max-running-instances 0`，並確認 `worker_max_size >= 8`。

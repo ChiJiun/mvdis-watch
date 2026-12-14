@@ -17,7 +17,7 @@
 
 台數上限：腳本直接改 ASG 的 min/max，會繞過 Terraform 的 worker_max_size／max_running_instances 檢查。
 所以開跑前先檢查「worker 以外的 instance＋最大的 n」不超過 --max-running-instances（預設 9，Learner Lab；
-0 = 不檢查）。實跑時 worker 以外的台數 = 帳號內 pending／running 的 EC2 − worker ASG 目前的 instance；
+0 = 不檢查）。實跑時 worker 以外的台數 = 帳號內 pending／running 的 EC2 中不屬於 worker ASG 的台數（以 instance ID 比對）；
 乾跑不連 AWS，用 --assume-other-instances（預設 3 = Bastion＋API 1 台＋Replay）估算。
 
 注意：量測期間請暫停 dispatcher 的 EventBridge 規則（README 有指令），否則每分鐘 14 則排程任務會和量測任務搶 worker。
@@ -46,6 +46,11 @@ def parse_workers(s: str) -> List[int]:
     return ns
 
 
+def suggest_workers(room: int) -> List[int]:
+    """在最多 room 台 worker 的名額內，建議一組遞增、不重複的台數（1,2,4 再加上 room）。"""
+    return [n for n in (1, 2, 4) if n < room] + [room] if room >= 1 else []
+
+
 def instance_cap_error(workers: List[int], others: int, cap: int) -> Optional[str]:
     """worker 以外 others 台＋最大的 n 超過 cap 時回傳錯誤訊息；cap <= 0 表示不檢查。"""
     if cap <= 0:
@@ -53,9 +58,14 @@ def instance_cap_error(workers: List[int], others: int, cap: int) -> Optional[st
     peak = max(workers)
     if others + peak <= cap:
         return None
-    return (f"同時執行的 EC2 會到 {others} + {peak} = {others + peak} 台，超過上限 {cap} 台"
-            f"（worker 以外 {others} 台）。Learner Lab 請把 API 固定成 1 台並用 --workers 1,2,4,{max(cap - others, 1)}；"
-            f"一般帳號可加 --max-running-instances 0 關掉檢查")
+    room = cap - others
+    head = f"同時執行的 EC2 會到 {others} + {peak} = {others + peak} 台，超過上限 {cap} 台（worker 以外 {others} 台）。"
+    if room >= 1:
+        fit = f"照目前的台數，worker 最多 {room} 台，可用 --workers {','.join(map(str, suggest_workers(room)))}"
+    else:
+        fit = "照目前的台數已經沒有名額給 worker，先關掉其他 instance"
+    return (head + fit + "；Learner Lab 若 API 還不是 1 台，先照 terraform.tfvars.learnerlab.example 固定成 1 台，"
+            "名額會多出來（Bastion＋API 1＋Replay＋6 台 worker = 9）。一般帳號可加 --max-running-instances 0 關掉檢查")
 
 
 def main(argv=None) -> int:
@@ -106,14 +116,14 @@ def main(argv=None) -> int:
 
     settings.require(cfg, "queue_url", "worker_asg", "replay_url")
     from common import replay_admin
-    from common.asg import asg_snapshot, count_running_instances, queue_depth, restore_capacity, set_fixed_capacity, wait_in_service
+    from common.asg import asg_snapshot, other_instance_count, queue_depth, running_instance_ids, restore_capacity, set_fixed_capacity, wait_in_service
     from common.awsclients import client
     from common.db import connect, fetch_released, fetch_run_rows, truncate_replay_tables, wait_run_finished
 
     asg, sqs = client("autoscaling"), client("sqs")
     original = asg_snapshot(asg, cfg["worker_asg"])
     if a.max_running_instances > 0:
-        others = count_running_instances(client("ec2")) - len(original["instances"])
+        others = other_instance_count(running_instance_ids(client("ec2")), original)
         err = instance_cap_error(a.workers, others, a.max_running_instances)
         if err:
             raise SystemExit(err)

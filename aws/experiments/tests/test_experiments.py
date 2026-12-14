@@ -648,13 +648,69 @@ class TestDryRuns(TmpResults):
         self.assertIsNotNone(instance_cap_error([1, 2, 4, 6], 4, 9))  # API 沒有固定成 1 台
         self.assertIsNone(instance_cap_error([1, 2, 4, 8], 5, 0))
 
-    def test_e3_count_running_instances(self):
-        from common.asg import count_running_instances
+    def test_e3_suggested_workers_fit_and_do_not_repeat(self):
+        from e3_performance.run_scaling import instance_cap_error, suggest_workers
+
+        self.assertEqual(suggest_workers(6), [1, 2, 4, 6])
+        self.assertEqual(suggest_workers(4), [1, 2, 4])
+        self.assertEqual(suggest_workers(3), [1, 2, 3])
+        self.assertEqual(suggest_workers(1), [1])
+        self.assertEqual(suggest_workers(0), [])
+        for others in range(0, 9):
+            ws = suggest_workers(9 - others)
+            self.assertEqual(len(ws), len(set(ws)))
+            self.assertIsNone(instance_cap_error(ws, others, 9))  # 照建議做就會通過
+        self.assertIn("--workers 1,2,3", instance_cap_error([1, 2, 4, 6], 6, 9))
+        self.assertIn("沒有名額", instance_cap_error([1], 9, 9))
+
+    def test_e3_other_instance_count_ignores_terminating_workers(self):
+        from common.asg import other_instance_count
+
+        # worker ASG 還原到 2 台、另外 4 台正在終止（EC2 已不算 running）
+        snap = {"instances": [{"id": f"w{i}"} for i in range(1, 7)]}
+        running = {"w1", "w2", "bastion", "api1", "api2", "replay"}
+        self.assertEqual(other_instance_count(running, snap), 4)  # 不是 6 − 6 = 0
+
+    def test_e3_live_cap_check_stops_before_touching_asg(self):
+        from common import asg as asg_mod
+        from common import awsclients
+        from common import db as db_mod
+        from e3_performance import run_scaling
+
+        snap = {"name": "w", "min": 2, "max": 4, "desired": 2, "inService": 2,
+                "instances": [{"id": f"w{i}", "az": "a", "state": "InService" if i <= 2 else "Terminating", "health": "Healthy"}
+                              for i in range(1, 7)]}
+        running = {"w1", "w2", "bastion", "api1", "api2", "replay"}
+        argv = ["--queue-url", "q", "--worker-asg", "w", "--replay-url", "http://10.0.10.200:8080"]
+        with mock.patch.object(awsclients, "client", return_value=object()), \
+                mock.patch.object(asg_mod, "asg_snapshot", return_value=snap), \
+                mock.patch.object(asg_mod, "running_instance_ids", return_value=running), \
+                mock.patch.object(asg_mod, "queue_depth", return_value={"visible": 0, "inFlight": 0, "delayed": 0}), \
+                mock.patch.object(asg_mod, "set_fixed_capacity") as set_cap, \
+                mock.patch.object(asg_mod, "restore_capacity") as restore, \
+                mock.patch.object(db_mod, "connect") as connect, \
+                redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                run_scaling.main(argv)  # 4 + 6 = 10 > 9
+            self.assertIn("4 + 6 = 10", str(cm.exception))
+            set_cap.assert_not_called()
+            restore.assert_not_called()
+            connect.assert_not_called()
+
+            # 名額夠時通過檢查，往下走到連資料庫（這裡讓它停在 connect）
+            connect.side_effect = RuntimeError("stop")
+            with self.assertRaises(RuntimeError):
+                run_scaling.main(argv + ["--workers", "1,2,4,5"])
+            set_cap.assert_not_called()
+
+    def test_e3_running_instance_ids(self):
+        from common.asg import running_instance_ids
 
         class Pager:
             def paginate(self, Filters):
                 self.filters = Filters
-                return [{"Reservations": [{"Instances": [{}, {}]}]}, {"Reservations": [{"Instances": [{}]}, {"Instances": []}]}]
+                return [{"Reservations": [{"Instances": [{"InstanceId": "i-1"}, {"InstanceId": "i-2"}]}]},
+                        {"Reservations": [{"Instances": [{"InstanceId": "i-3"}]}, {"Instances": []}]}]
 
         class Ec2:
             pager = Pager()
@@ -664,7 +720,7 @@ class TestDryRuns(TmpResults):
                 return self.pager
 
         ec2 = Ec2()
-        self.assertEqual(count_running_instances(ec2), 3)
+        self.assertEqual(running_instance_ids(ec2), {"i-1", "i-2", "i-3"})
         self.assertEqual(ec2.pager.filters, [{"Name": "instance-state-name", "Values": ["pending", "running"]}])
 
     def test_e3_repeat_multiplies_measure_round(self):
