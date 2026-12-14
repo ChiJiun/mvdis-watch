@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Set
 
 
 def asg_snapshot(asg_client: Any, name: str) -> Dict[str, Any]:
@@ -31,6 +31,25 @@ def queue_depth(sqs_client: Any, queue_url: str) -> Dict[str, int]:
         "inFlight": int(attrs.get("ApproximateNumberOfMessagesNotVisible", 0)),
         "delayed": int(attrs.get("ApproximateNumberOfMessagesDelayed", 0)),
     }
+
+
+def running_instance_ids(ec2_client: Any) -> Set[str]:
+    """整個帳號（該 region）pending／running 的 EC2 instance ID。Learner Lab 的台數上限是以帳號計，不分 ASG。"""
+    ids: Set[str] = set()
+    for page in ec2_client.get_paginator("describe_instances").paginate(
+        Filters=[{"Name": "instance-state-name", "Values": ["pending", "running"]}]
+    ):
+        ids.update(i["InstanceId"] for r in page["Reservations"] for i in r["Instances"])
+    return ids
+
+
+def other_instance_count(running_ids: Set[str], asg_snap: Dict[str, Any]) -> int:
+    """running 的 instance 裡不屬於這個 ASG 的台數。
+
+    只扣「同時在 running 清單裡」的 ASG instance：ASG 裡正在終止的 instance 在 EC2 那邊已經不是 running，
+    若照 ASG 的 instance 數直接相減會把它們多扣一次，少算其他台數。
+    """
+    return len(running_ids - {i["id"] for i in asg_snap["instances"]})
 
 
 def set_fixed_capacity(asg_client: Any, name: str, n: int) -> None:

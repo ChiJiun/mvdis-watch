@@ -504,6 +504,30 @@ class TestCost(TmpResults):
         self.assertAlmostEqual(f["secretsManager"], 0.8)
         self.assertEqual(f["cloudfront"], 0)
 
+    def test_learner_lab_platform_uses_single_az_rds(self):
+        h = self.P["hoursPerMonth"]
+        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
+        lab = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["learner-lab"]))
+        self.assertAlmostEqual(prod["rds"], self.P["rds"]["db.t3.micro.multiAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthMultiAz"])
+        self.assertAlmostEqual(lab["rds"], self.P["rds"]["db.t3.micro.singleAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthSingleAz"])
+        self.assertLess(lab["rds"], prod["rds"])
+        self.assertEqual({k: v for k, v in lab.items() if k != "rds"}, {k: v for k, v in prod.items() if k != "rds"})
+
+    def test_cli_platform_and_nat_override(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.cm.main(["--scenarios", "14", "--platform", "learner-lab", "--nat-gateways", "1", "--name", "lab"]), 0)
+        self.assertIn("平台配置 learner-lab", out.getvalue())
+        self.assertIn("production", out.getvalue())  # 兩種配置都列出來對照
+        # 以 learner-lab 為主時，對照的 production 仍要用 Multi-AZ（不能繼承 learner-lab 的覆寫）
+        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
+        self.assertIn(f"rds ${prod['rds']:.2f}", out.getvalue())
+        with open(os.path.join(self.tmp, "e4", "lab.json"), encoding="utf-8") as f:
+            res = json.load(f)
+        self.assertEqual(res["platform"], "learner-lab")
+        self.assertEqual(res["assumptions"]["natGateways"], 1)
+        self.assertEqual(res["assumptions"]["publicIpv4Count"], 3)
+
     def test_per_1000_is_monthly_over_scans(self):
         rows = self.cm.run(self.P, dict(self.cm.DEFAULTS), [14])
         for r in rows:
@@ -598,14 +622,111 @@ class TestDryRuns(TmpResults):
         self.assertIn("--confirm", str(cm.exception))
 
     def test_e3_run_scaling(self):
-        rc, out = self.run_main("e3_performance.run_scaling", ["--dry-run", "--workers", "1,2,4,8"])
+        rc, out = self.run_main("e3_performance.run_scaling", ["--dry-run"])
         self.assertEqual(rc, 0)
-        self.assertIn("n=8", out)
+        self.assertIn("台數 [1, 2, 4, 6]", out)  # 預設符合 Learner Lab 約 9 台的上限
+        self.assertIn("n=6", out)
         self.assertIn("TRUNCATE replay.slot", out)
         self.assert_result("e3")
 
+    def test_e3_dry_run_rejects_workers_over_instance_cap(self):
+        # Bastion＋API 1＋Replay＝3，再加 8 台 worker = 11 > 9
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main("e3_performance.run_scaling", ["--dry-run", "--workers", "1,2,4,8"])
+        self.assertIn("超過上限 9 台", str(cm.exception))
+        self.assertIn("--workers 1,2,4,6", str(cm.exception))
+
+    def test_e3_instance_cap_can_be_disabled(self):
+        rc, out = self.run_main("e3_performance.run_scaling", ["--dry-run", "--workers", "1,2,4,8", "--max-running-instances", "0"])
+        self.assertEqual(rc, 0)
+        self.assertIn("n=8", out)
+
+    def test_e3_instance_cap_error(self):
+        from e3_performance.run_scaling import instance_cap_error
+
+        self.assertIsNone(instance_cap_error([1, 2, 4, 6], 3, 9))
+        self.assertIsNotNone(instance_cap_error([1, 2, 4, 6], 4, 9))  # API 沒有固定成 1 台
+        self.assertIsNone(instance_cap_error([1, 2, 4, 8], 5, 0))
+
+    def test_e3_suggested_workers_fit_and_do_not_repeat(self):
+        from e3_performance.run_scaling import instance_cap_error, suggest_workers
+
+        self.assertEqual(suggest_workers(6), [1, 2, 4, 6])
+        self.assertEqual(suggest_workers(4), [1, 2, 4])
+        self.assertEqual(suggest_workers(3), [1, 2, 3])
+        self.assertEqual(suggest_workers(1), [1])
+        self.assertEqual(suggest_workers(0), [])
+        for others in range(0, 9):
+            ws = suggest_workers(9 - others)
+            self.assertEqual(len(ws), len(set(ws)))
+            self.assertIsNone(instance_cap_error(ws, others, 9))  # 照建議做就會通過
+        self.assertIn("--workers 1,2,3", instance_cap_error([1, 2, 4, 6], 6, 9))
+        self.assertIn("沒有名額", instance_cap_error([1], 9, 9))
+
+    def test_e3_other_instance_count_ignores_terminating_workers(self):
+        from common.asg import other_instance_count
+
+        # worker ASG 還原到 2 台、另外 4 台正在終止（EC2 已不算 running）
+        snap = {"instances": [{"id": f"w{i}"} for i in range(1, 7)]}
+        running = {"w1", "w2", "bastion", "api1", "api2", "replay"}
+        self.assertEqual(other_instance_count(running, snap), 4)  # 不是 6 − 6 = 0
+
+    def test_e3_live_cap_check_stops_before_touching_asg(self):
+        from common import asg as asg_mod
+        from common import awsclients
+        from common import db as db_mod
+        from e3_performance import run_scaling
+
+        snap = {"name": "w", "min": 2, "max": 4, "desired": 2, "inService": 2,
+                "instances": [{"id": f"w{i}", "az": "a", "state": "InService" if i <= 2 else "Terminating", "health": "Healthy"}
+                              for i in range(1, 7)]}
+        running = {"w1", "w2", "bastion", "api1", "api2", "replay"}
+        argv = ["--queue-url", "q", "--worker-asg", "w", "--replay-url", "http://10.0.10.200:8080"]
+        with mock.patch.object(awsclients, "client", return_value=object()), \
+                mock.patch.object(asg_mod, "asg_snapshot", return_value=snap), \
+                mock.patch.object(asg_mod, "running_instance_ids", return_value=running), \
+                mock.patch.object(asg_mod, "queue_depth", return_value={"visible": 0, "inFlight": 0, "delayed": 0}), \
+                mock.patch.object(asg_mod, "set_fixed_capacity") as set_cap, \
+                mock.patch.object(asg_mod, "wait_in_service", return_value=False), \
+                mock.patch.object(asg_mod, "time"), \
+                mock.patch.object(asg_mod, "restore_capacity") as restore, \
+                mock.patch.object(db_mod, "connect") as connect, \
+                redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                run_scaling.main(argv)  # 4 + 6 = 10 > 9
+            self.assertIn("4 + 6 = 10", str(cm.exception))
+            set_cap.assert_not_called()
+            restore.assert_not_called()
+            connect.assert_not_called()
+
+            # 名額夠時通過檢查，往下走到連資料庫（這裡讓它停在 connect）
+            connect.side_effect = RuntimeError("stop")
+            with self.assertRaises(RuntimeError):
+                run_scaling.main(argv + ["--workers", "1,2,4,5"])
+            set_cap.assert_not_called()
+
+    def test_e3_running_instance_ids(self):
+        from common.asg import running_instance_ids
+
+        class Pager:
+            def paginate(self, Filters):
+                self.filters = Filters
+                return [{"Reservations": [{"Instances": [{"InstanceId": "i-1"}, {"InstanceId": "i-2"}]}]},
+                        {"Reservations": [{"Instances": [{"InstanceId": "i-3"}]}, {"Instances": []}]}]
+
+        class Ec2:
+            pager = Pager()
+
+            def get_paginator(self, name):
+                assert name == "describe_instances"
+                return self.pager
+
+        ec2 = Ec2()
+        self.assertEqual(running_instance_ids(ec2), {"i-1", "i-2", "i-3"})
+        self.assertEqual(ec2.pager.filters, [{"Name": "instance-state-name", "Values": ["pending", "running"]}])
+
     def test_e3_repeat_multiplies_measure_round(self):
-        rc, out = self.run_main("e3_performance.run_scaling", ["--dry-run", "--workers", "8", "--repeat", "10", "--keep-replay-db"])
+        rc, out = self.run_main("e3_performance.run_scaling", ["--dry-run", "--workers", "6", "--repeat", "10", "--keep-replay-db"])
         self.assertEqual(rc, 0)
         self.assertIn("量測 3600 則", out)
         self.assertNotIn("TRUNCATE", out)
