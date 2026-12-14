@@ -1,6 +1,6 @@
 # E3 效能
 
-依序把 worker ASG 釘在 1／2／4／8 台，各掃一輪 replay 任務（預設 360 則，`--repeat` 可加倍），量：
+依序把 worker ASG 釘在 1／2／4／6 台（`--workers` 可改），各掃一輪 replay 任務（預設 360 則，`--repeat` 可加倍），量：
 
 | 指標 | 定義 |
 |---|---|
@@ -19,9 +19,16 @@
 ```bash
 aws events disable-rule --name mvdis-dispatch-every-minute     # 暫停排程，避免搶 worker
 python e3_performance/run_scaling.py --dry-run
-python e3_performance/run_scaling.py --tf-outputs outputs.json --workers 1,2,4,8
+python e3_performance/run_scaling.py --tf-outputs outputs.json --workers 1,2,4,6
 aws events enable-rule --name mvdis-dispatch-every-minute
 ```
+
+**台數上限**：腳本直接改 ASG 的 min/max，會繞過 Terraform 的 `worker_max_size`／`max_running_instances` 檢查，
+所以開跑前自己檢查「worker 以外的 instance＋最大的 n ≤ `--max-running-instances`」（預設 9，Learner Lab），超過就不跑。
+實跑時「worker 以外」= 帳號內 pending／running 的 EC2 − worker ASG 目前的 instance（需要 `ec2:DescribeInstances`）；
+乾跑不連 AWS，用 `--assume-other-instances`（預設 3 = Bastion＋API 1 台＋Replay）估算。
+Learner Lab 跑 E3 前照 `aws/infra/terraform.tfvars.learnerlab.example` 把 API 固定成 1 台（1＋1＋1＋6 = 9）；
+一般帳號要測 8 台時加 `--max-running-instances 0`，並確認 `worker_max_size >= 8`。
 
 每一階 n：
 
@@ -49,12 +56,12 @@ aws events enable-rule --name mvdis-dispatch-every-minute
   - 「最後一次開始抓取」用 `scan_task_log.started_at`：worker 收到訊息時寫入，比實際發出 HTTP 請求早一點（還要經過契約 §4.2 的檢查），
     誤差在毫秒級；契約沒有另外定義 `started_at`，這裡以 worker 的實作為準。
   報告建議把實測延遲和推估值（最壞 T(n)、平均 T(n)/2）並列。
-- `--repeat`：n=8 時一輪 360 則只要幾秒，會被 SQS 長輪詢、worker 啟動與尾端效應主導，speedup 會偏低。
+- `--repeat`：n=6 時一輪 360 則只要幾秒，會被 SQS 長輪詢、worker 啟動與尾端效應主導，speedup 會偏低。
   量 speedup 建議 `--repeat 10`（3,600 則）。同一組合在一輪內會被掃多次；契約 §5 提到「同組合兩個任務亂序提交」會產生一對來回的事件，
   這時偵測延遲以 `--repeat 1` 那一次的結果為準。
 - Replay 的回應延遲（預設 500±250 ms，`--replay-delay-ms`）主導單次掃描時間；它是**假設值**，沒有用官網實測校準，報告要寫明。
   延遲越大，越接近「等網路」的 I/O bound，speedup 越接近線性；延遲設 0 則量到的是 worker＋RDS 的處理上限。
-- Replay 站是單台 instance，8 台 worker × 5 並行 = 40 個同時請求；若 Replay 站本身 CPU 吃滿，speedup 會被它限制。
+- Replay 站是單台 instance，6 台 worker × 5 並行 = 30 個同時請求（8 台時 40 個）；若 Replay 站本身 CPU 吃滿，speedup 會被它限制。
   量測時同時看 Replay instance 的 CloudWatch CPU。
 - 釋位時間（Replay 的時鐘）和偵測時間（worker 的時鐘）來自不同主機，AL2023 預設用 chrony 對時，誤差在毫秒級，相對於秒級的延遲可忽略。
 - Replay 的場次日期以重設當下的「台灣日期＋3 天」起算，不要跨午夜跑同一階。

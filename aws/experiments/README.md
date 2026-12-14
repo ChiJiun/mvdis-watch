@@ -6,7 +6,7 @@
 |---|---|---|
 | E1 擴展性 | [e1_scalability/](e1_scalability/README.md) | Locust 50→2,000 併發的 p95、API ASG 台數；3,600 個掃描任務的佇列清空時間、worker ASG 台數 |
 | E2 高可用 | [e2_ha/](e2_ha/README.md) | 終止 AZ-a 所有 instance＋RDS 強制切換：服務中斷秒數、漏掃組數（目標 0）、RDS 切換時間 |
-| E3 效能 | [e3_performance/](e3_performance/README.md) | 1/2/4/8 台 worker 掃完 360 組的耗時、speedup、偵測延遲 |
+| E3 效能 | [e3_performance/](e3_performance/README.md) | 1/2/4/6 台 worker 掃完 360 組的耗時、speedup、偵測延遲 |
 | E4 成本 | [e4_cost/](e4_cost/README.md) | Cloudflare 免費方案 vs EC2 ASG vs Lambda 的每千次掃描成本與月成本 |
 | 出圖 | [plot/](plot/plot_results.py) | 把 `results/` 的結果畫成報告用的 PNG |
 
@@ -90,7 +90,7 @@ worker 處理 `target=replay` 任務時，`slot`／`slot_event`／`scan_log` 寫
   worker 收到 replay 任務時只打這個位址；未設定、或指向 `mvdis.gov.tw` 時，worker 會把任務記成 `rejected`（契約 §4.2），
   這時實驗結果的 `scanTaskLog.rejected` 會大於 0、漏掃組數等於 360。
 - E2 前：`worker_min_size = 2`（預設 1），確保兩個 AZ 各有 worker；API ASG 同理。
-- E3 跑到 8 台：`worker_max_size >= 8`（infra 預設是 5）。Learner Lab 同時約 9 台 EC2 上限，最多跑 6 台 worker，見 `aws/infra/terraform.tfvars.learnerlab.example`。
+- E3 預設跑到 6 台（Learner Lab 同時約 9 台 EC2 上限：Bastion＋API 1 台＋Replay＋6 台 worker），先照 `aws/infra/terraform.tfvars.learnerlab.example` 把 API 固定成 1 台；`run_scaling.py` 開跑前會檢查台數，超過 `--max-running-instances`（預設 9）就不跑。一般帳號要跑 8 台時加 `--max-running-instances 0`，並設 `worker_max_size >= 8`（infra 預設是 5）。
 - Learner Lab 的 RDS 不是 Multi-AZ：E2 加 `--no-rds`（見 [e2_ha/README.md](e2_ha/README.md)）。
 - Replay 站的 `/admin/*` 預設不驗證身分，靠 security group 隔離：Replay-SG 只開放 Worker-SG（`replay_from_worker`）
   與 Bastion-SG（`replay_from_bastion`），見 `aws/infra/security_groups.tf`。

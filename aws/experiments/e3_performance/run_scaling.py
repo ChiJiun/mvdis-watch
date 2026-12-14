@@ -1,10 +1,10 @@
-"""E3 效能：依序把 worker ASG 釘在 1/2/4/8 台，各掃一輪 360 組 replay 任務，算耗時、speedup 與偵測延遲。
+"""E3 效能：依序把 worker ASG 釘在 1/2/4/6 台，各掃一輪 360 組 replay 任務，算耗時、speedup 與偵測延遲。
 
     # 乾跑：不連 AWS，只印出每一階會做什麼
     python e3_performance/run_scaling.py --dry-run
 
     # 實跑（在 bastion 上）
-    python e3_performance/run_scaling.py --tf-outputs outputs.json --workers 1,2,4,8
+    python e3_performance/run_scaling.py --tf-outputs outputs.json --workers 1,2,4,6
 
 每一階 n：
   1. worker ASG 設為 min=max=desired=n，等 InService 剛好 n 台，再等 --settle 秒讓 worker 程式起來
@@ -15,6 +15,11 @@
   5. 耗時 = 最後 finished_at − 最早 enqueued_at；偵測延遲 = Replay 釋位時間 → worker 寫入 replay.slot_event(released) 的時間
 結束後把 ASG 還原成原本的 min/max/desired。
 
+台數上限：腳本直接改 ASG 的 min/max，會繞過 Terraform 的 worker_max_size／max_running_instances 檢查。
+所以開跑前先檢查「worker 以外的 instance＋最大的 n」不超過 --max-running-instances（預設 9，Learner Lab；
+0 = 不檢查）。實跑時 worker 以外的台數 = 帳號內 pending／running 的 EC2 − worker ASG 目前的 instance；
+乾跑不連 AWS，用 --assume-other-instances（預設 3 = Bastion＋API 1 台＋Replay）估算。
+
 注意：量測期間請暫停 dispatcher 的 EventBridge 規則（README 有指令），否則每分鐘 14 則排程任務會和量測任務搶 worker。
 """
 from __future__ import annotations
@@ -23,7 +28,7 @@ import argparse
 import os
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -37,15 +42,28 @@ from common.tasks import build_tasks, load_combos, new_run_id, send_tasks  # noq
 def parse_workers(s: str) -> List[int]:
     ns = [int(x) for x in s.split(",") if x.strip()]
     if not ns or any(n < 1 for n in ns):
-        raise argparse.ArgumentTypeError("--workers 必須是正整數清單，例如 1,2,4,8")
+        raise argparse.ArgumentTypeError("--workers 必須是正整數清單，例如 1,2,4,6")
     return ns
+
+
+def instance_cap_error(workers: List[int], others: int, cap: int) -> Optional[str]:
+    """worker 以外 others 台＋最大的 n 超過 cap 時回傳錯誤訊息；cap <= 0 表示不檢查。"""
+    if cap <= 0:
+        return None
+    peak = max(workers)
+    if others + peak <= cap:
+        return None
+    return (f"同時執行的 EC2 會到 {others} + {peak} = {others + peak} 台，超過上限 {cap} 台"
+            f"（worker 以外 {others} 台）。Learner Lab 請把 API 固定成 1 台並用 --workers 1,2,4,{max(cap - others, 1)}；"
+            f"一般帳號可加 --max-running-instances 0 關掉檢查")
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     names = ("queue_url", "worker_asg", "replay_url", "db_host", "db_port", "db_name", "db_secret_arn")
     settings.add_arguments(p, *names)
-    p.add_argument("--workers", type=parse_workers, default=[1, 2, 4, 8])
+    p.add_argument("--workers", type=parse_workers, default=[1, 2, 4, 6],
+                   help="依序測的 worker 台數（預設 1,2,4,6：Learner Lab 約 9 台上限）")
     p.add_argument("--seed", type=int, default=20261116)
     p.add_argument("--replay-delay-ms", type=int, default=500, help="Replay 回應延遲（模擬官網）")
     p.add_argument("--replay-jitter-ms", type=int, default=250)
@@ -58,6 +76,10 @@ def main(argv=None) -> int:
     p.add_argument("--round-timeout", type=float, default=3600)
     p.add_argument("--prefix", help="runId 前綴，預設 e3-<時間>")
     p.add_argument("--force", action="store_true", help="佇列不是空的也照跑")
+    p.add_argument("--max-running-instances", type=int, default=9,
+                   help="帳號同時執行的 EC2 上限（Learner Lab 約 9）；0 = 不檢查")
+    p.add_argument("--assume-other-instances", type=int, default=3,
+                   help="乾跑時假設 worker 以外有幾台（Bastion＋API＋Replay）；實跑時改成實際查詢")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
 
@@ -74,6 +96,9 @@ def main(argv=None) -> int:
               f"{'' if a.keep_replay_db else '清空 replay schema；'}{'暖身 360 組；' if not a.no_warmup else ''}量測 {measure_count} 則（runId={prefix}-n{n}），"
               f"Replay 延遲 {a.replay_delay_ms}±{a.replay_jitter_ms} ms，clock 擾動 {a.flips_per_tick}/{a.tick_ms}ms")
     if a.dry_run:
+        err = instance_cap_error(a.workers, a.assume_other_instances, a.max_running_instances)
+        if err:
+            raise SystemExit(f"[dry-run] {err}")
         reset_replay_db(cfg, dry_run=True, skip=a.keep_replay_db)
         send_tasks(cfg["queue_url"] or "", build_tasks(f"{prefix}-n{a.workers[0]}", measure_count, combos), dry_run=True)
         write_result("e3", f"dry-run-{prefix}", {"dryRun": True, "prefix": prefix, "workers": a.workers})
@@ -81,15 +106,21 @@ def main(argv=None) -> int:
 
     settings.require(cfg, "queue_url", "worker_asg", "replay_url")
     from common import replay_admin
-    from common.asg import asg_snapshot, queue_depth, restore_capacity, set_fixed_capacity, wait_in_service
+    from common.asg import asg_snapshot, count_running_instances, queue_depth, restore_capacity, set_fixed_capacity, wait_in_service
     from common.awsclients import client
     from common.db import connect, fetch_released, fetch_run_rows, truncate_replay_tables, wait_run_finished
 
     asg, sqs = client("autoscaling"), client("sqs")
+    original = asg_snapshot(asg, cfg["worker_asg"])
+    if a.max_running_instances > 0:
+        others = count_running_instances(client("ec2")) - len(original["instances"])
+        err = instance_cap_error(a.workers, others, a.max_running_instances)
+        if err:
+            raise SystemExit(err)
+        print(f"台數檢查：worker 以外 {others} 台＋最多 {max(a.workers)} 台 worker ≤ {a.max_running_instances}")
     q = queue_depth(sqs, cfg["queue_url"])
     if (q["visible"] or q["inFlight"]) and not a.force:
         raise SystemExit(f"佇列不是空的（{q}），量測會失真；清空後再跑，或加 --force")
-    original = asg_snapshot(asg, cfg["worker_asg"])
     conn = connect(cfg)
     rounds: List[Dict[str, Any]] = []
     base_cfg = {"seed": a.seed, "flipProb": 0, "delayMs": a.replay_delay_ms, "jitterMs": a.replay_jitter_ms}

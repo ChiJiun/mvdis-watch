@@ -33,6 +33,16 @@ def queue_depth(sqs_client: Any, queue_url: str) -> Dict[str, int]:
     }
 
 
+def count_running_instances(ec2_client: Any) -> int:
+    """整個帳號（該 region）pending／running 的 EC2 台數。Learner Lab 的台數上限是以帳號計，不分 ASG。"""
+    n = 0
+    for page in ec2_client.get_paginator("describe_instances").paginate(
+        Filters=[{"Name": "instance-state-name", "Values": ["pending", "running"]}]
+    ):
+        n += sum(len(r["Instances"]) for r in page["Reservations"])
+    return n
+
+
 def set_fixed_capacity(asg_client: Any, name: str, n: int) -> None:
     """E3：把 ASG 釘在 n 台（min=max=desired），避免 target tracking 在量測中途擴縮。"""
     asg_client.update_auto_scaling_group(AutoScalingGroupName=name, MinSize=n, MaxSize=n, DesiredCapacity=n)
