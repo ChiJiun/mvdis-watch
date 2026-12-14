@@ -3,7 +3,8 @@
 比較三種執行模型的**每千次掃描成本**與**月成本**。純計算，不連 AWS。
 
 ```bash
-python e4_cost/cost_model.py                                     # 預設假設
+python e4_cost/cost_model.py --name e4-proposed                  # 提案架構（預設）：RDS Multi-AZ、2 個 NAT
+python e4_cost/cost_model.py --rds-single-az --nat-gateways 1 --name e4-learnerlab   # Learner Lab 實際部署
 python e4_cost/cost_model.py --from-e3 results/e3/<prefix>.json  # 用 E3 實測的單次掃描時間
 python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --worker-instance-type t3.small
 ```
@@ -20,8 +21,8 @@ python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --work
 Lambda 每次 2 次：Send＋Delete，Receive 由事件來源的長輪詢負責，另列 `sqsPolling`，不重複計算）、
 NAT Gateway 資料處理（每次 93 KB 的官網頁面，見下方假設）、S3（gzip 原始頁面＋PUT）、CloudWatch Logs（每次掃描約 1 KB 的 log，假設值）。
 
-**平台固定成本**（兩種 AWS 模型相同，單獨列出）：RDS db.t3.micro Multi-AZ、2 個 NAT Gateway、ALB、API ASG 2 台、
-公有 IPv4 位址（2 個 NAT 的 EIP＋ALB 每個 AZ 一個，共 4 個，每個 $0.005／小時，約 $15／月，和 NAT 時數同一量級）、
+**平台固定成本**（兩種 AWS 模型相同，單獨列出）：RDS db.t3.micro（gp3 儲存）、NAT Gateway、ALB、API ASG 2 台、
+公有 IPv4 位址（每個 NAT 一個 EIP＋ALB 每個 AZ 一個，2 個 NAT 時共 4 個，每個 $0.005／小時，約 $15／月，和 NAT 時數同一量級）、
 Secrets Manager（2 個 secret）、CloudFront（取決於公開 API 的流量，預設 0，有估計時改 `DEFAULTS` 的 `cloudfrontRequestsPerMonth`／`cloudfrontGbPerMonth`）。
 bastion 只在實驗時開，不列入。
 

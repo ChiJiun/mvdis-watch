@@ -504,6 +504,27 @@ class TestCost(TmpResults):
         self.assertAlmostEqual(f["secretsManager"], 0.8)
         self.assertEqual(f["cloudfront"], 0)
 
+    def test_rds_single_az_is_half_of_multi_az(self):
+        # us-east-1 PostgreSQL：db.t3.micro 0.018 vs 0.036／小時、gp3 0.115 vs 0.23／GB-月，Single-AZ 剛好一半
+        multi = self.cm.platform_fixed(self.P, self.cm.DEFAULTS)["rds"]
+        single = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, rdsMultiAz=False))["rds"]
+        self.assertAlmostEqual(multi, 0.036 * 730 + 20 * 0.23)
+        self.assertAlmostEqual(single, multi / 2)
+
+    def test_single_nat_also_drops_one_public_ipv4(self):
+        a = dict(self.cm.DEFAULTS, natGateways=1)
+        f = self.cm.platform_fixed(self.P, a)
+        self.assertAlmostEqual(f["natHours"], 1 * self.P["natGateway"]["perHour"] * 730)
+        self.assertAlmostEqual(f["publicIpv4"], 3 * 0.005 * 730)
+
+    def test_cli_learner_lab_flags(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.cm.main(["--dry-run", "--scenarios", "14", "--rds-single-az", "--nat-gateways", "1", "--name", "lab"]), 0)
+        with open(os.path.join(self.tmp, "e4", "lab.json"), encoding="utf-8") as f:
+            assume = json.load(f)["assumptions"]
+        self.assertFalse(assume["rdsMultiAz"])
+        self.assertEqual(assume["natGateways"], 1)
+
     def test_per_1000_is_monthly_over_scans(self):
         rows = self.cm.run(self.P, dict(self.cm.DEFAULTS), [14])
         for r in rows:

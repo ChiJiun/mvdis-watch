@@ -23,7 +23,8 @@
   "rds": {
     "db.t3.micro.multiAz": 0.036,
     "db.t3.micro.singleAz": 0.018,
-    "gp2PerGbMonthMultiAz": 0.23
+    "gp3PerGbMonthMultiAz": 0.23,
+    "gp3PerGbMonthSingleAz": 0.115
   },
   "alb": {
     "perHour": 0.0225,
