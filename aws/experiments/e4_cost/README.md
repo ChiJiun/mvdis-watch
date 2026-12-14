@@ -9,6 +9,14 @@ python e4_cost/cost_model.py --from-e3 results/e3/<prefix>.json  # 用 E3 實測
 python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --worker-instance-type t3.small
 ```
 
+敏感度分析（以提案架構為基準，一次只改一個假設）：
+
+```bash
+python e4_cost/cost_model.py --lambda-memory-mb 512       --name e4-sens-lambda512   # Lambda 記憶體加倍
+python e4_cost/cost_model.py --worker-instance-type t3.small --name e4-sens-t3small  # worker 改 t3.small
+python e4_cost/cost_model.py --html-kb 15                 --name e4-sens-gzip        # 官網若回 gzip
+```
+
 ## 三種模型
 
 | 模型 | 運算成本怎麼算 |
@@ -47,6 +55,7 @@ bastion 只在實驗時開，不列入。
 - Cloudflare 的「CPU 最壞 6.45 ms」解讀為**每次 cron 呼叫（14 組）**的 CPU 時間；如果原始量測其實是每組，
   把 `DEFAULTS['cfScansPerInvocationMeasured']` 改成 1。報告引用時要附上這個數字的出處（原型的量測紀錄）。
 - NAT 流量用每頁 93 KB：fixture 的未壓縮大小是 68–93 KB，官網是否以 gzip 傳輸沒有驗證（NAT 依實際傳輸位元組計費），
-  所以取未壓縮的最大值，是保守的上限。若確認有 gzip，改 `DEFAULTS['htmlKbPerScan']`（約 15 KB）。
+  所以取未壓縮的最大值，是保守的上限。若確認有 gzip，加 `--html-kb 15`。
+- CloudWatch Logs 的儲存以 14 天計（`logRetentionMonths = 14/30`），和 `infra/variables.tf` 的 `log_retention_days` 預設一致。
 - Cloudflare 模型沒有算 D1 的讀寫額度（原型已把每次 cron 的 D1 查詢壓在 50 次以內），也沒有 S3／NAT（原型不存原始頁面），
   所以「每千次成本」的對照不是完全同功能，報告要說明 AWS 版多了資料湖與高可用。

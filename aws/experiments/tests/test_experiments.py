@@ -525,6 +525,20 @@ class TestCost(TmpResults):
         self.assertFalse(assume["rdsMultiAz"])
         self.assertEqual(assume["natGateways"], 1)
 
+    def test_html_kb_scales_nat_data_only(self):
+        a93 = dict(self.cm.DEFAULTS)
+        a15 = dict(self.cm.DEFAULTS, htmlKbPerScan=15.0)
+        r93, r15 = self.cm.ec2_model(self.P, a93, 14), self.cm.ec2_model(self.P, a15, 14)
+        self.assertAlmostEqual(r15["scanning"]["natData"], r93["scanning"]["natData"] * 15 / 93)
+        self.assertEqual(r15["scanning"]["workerCompute"], r93["scanning"]["workerCompute"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.cm.main(["--dry-run", "--scenarios", "14", "--html-kb", "15", "--name", "gz"]), 0)
+        with open(os.path.join(self.tmp, "e4", "gz.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["assumptions"]["htmlKbPerScan"], 15.0)
+
+    def test_log_retention_matches_terraform_default(self):
+        self.assertAlmostEqual(self.cm.DEFAULTS["logRetentionMonths"] * 30, 14)
+
     def test_per_1000_is_monthly_over_scans(self):
         rows = self.cm.run(self.P, dict(self.cm.DEFAULTS), [14])
         for r in rows:

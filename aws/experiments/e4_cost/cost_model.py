@@ -57,7 +57,8 @@ DEFAULTS = {
     "lambdaSqsRequestsPerScan": 2.0,
     "lambdaPollRequestsPerMonth": 650000,  # SQS 事件來源的長輪詢（約 5 個 poller × 每 20 秒一次）
     "logKbPerScan": 1.0,  # worker 每次掃描寫的 log／EMF 指標（假設值）
-    "logRetentionMonths": 1.0,
+    # 和 infra/variables.tf 的 log_retention_days 預設 14 天一致（穩態下平均只存 14 天份的 log）
+    "logRetentionMonths": 14 / 30,
     "apiInstances": 2,
     "apiInstanceType": "t3.micro",
     "rdsStorageGb": 20,  # infra/database.tf：gp3
@@ -219,6 +220,7 @@ def main(argv=None) -> int:
     p.add_argument("--scan-wall-ms", type=float)
     p.add_argument("--lambda-memory-mb", type=int)
     p.add_argument("--worker-instance-type")
+    p.add_argument("--html-kb", type=float, help="每次掃描經 NAT 下載的頁面大小 KB（預設 93＝未壓縮上限；官網若回 gzip 約 15）")
     p.add_argument("--rds-single-az", action="store_true", help="RDS 用 Single-AZ 計價（Learner Lab 實際部署）；預設 Multi-AZ（提案架構）")
     p.add_argument("--nat-gateways", type=int, choices=(1, 2), help="NAT Gateway 數量（預設 2；Learner Lab 的 single_nat_gateway 為 1）")
     p.add_argument("--name", default="e4-cost")
@@ -237,6 +239,8 @@ def main(argv=None) -> int:
         if a.worker_instance_type not in P["ec2"]:
             raise SystemExit(f"prices.json 沒有 {a.worker_instance_type} 的價格")
         assume["workerInstanceType"] = a.worker_instance_type
+    if a.html_kb:
+        assume["htmlKbPerScan"] = a.html_kb
     if a.rds_single_az:
         assume["rdsMultiAz"] = False
     if a.nat_gateways:
