@@ -1,6 +1,6 @@
 {
-  "_note": "us-east-1、Linux、隨需價格，不含免費方案額度。數字取自撰寫時已知的公開牌價，尚未對照當期 AWS Pricing Calculator／Cloudflare 價目表校正；報告引用前請逐項核對並更新 asOf。",
-  "asOf": "未校正（2026-11 撰寫）",
+  "_note": "us-east-1、Linux、隨需價格，不含免費方案額度。2026-12-14 依 AWS Price List 與 Cloudflare Workers Pricing/Limits 頁核對。",
+  "asOf": "已校正（2026-12-14 撰寫）",
   "hoursPerMonth": 730,
   "ec2": {
     "t3.micro": 0.0104,
@@ -47,7 +47,7 @@
       "includedCpuMsPerMonth": 30000000,
       "perMillionRequests": 0.3,
       "perMillionCpuMs": 0.02,
-      "subrequestsPerInvocation": 1000
+      "subrequestsPerInvocation": 10000
     }
   },
   "publicIpv4": {
