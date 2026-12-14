@@ -17,14 +17,14 @@
 輸出兩種成本：
   - scanning：只算「掃描」本身的邊際成本（worker 運算、SQS、NAT 流量、S3 寫入、CloudWatch Logs）→ 每千次掃描成本
   - platform：加上兩種 AWS 模型都要付的固定成本（RDS、NAT Gateway、ALB、API ASG 2 台、
-    公有 IPv4 位址、Secrets Manager、CloudFront）。預設是提案架構（RDS Multi-AZ、2 個 NAT）；
-    Learner Lab 實際部署用 --rds-single-az --nat-gateways 1
     公有 IPv4 位址、Secrets Manager、CloudFront）
 
 平台配置（--platform）：
   production   正式設計：RDS Multi-AZ、每個 AZ 一個 NAT（預設）
   learner-lab  實驗實際部署（aws/infra/terraform.tfvars.learnerlab.example）：RDS 單一 AZ，其餘相同
   兩種配置的平台固定成本會一起印出來對照；--nat-gateways 1 可估 single_nat_gateway 的省法。
+  --rds-single-az 等同 --platform learner-lab（舊指令相容）。
+  Learner Lab 實際部署（單 AZ RDS、1 個 NAT）：--platform learner-lab --nat-gateways 1
 """
 from __future__ import annotations
 
@@ -79,7 +79,6 @@ DEFAULTS = {
     # CloudFront 的量取決於公開 API 的使用量，不是掃描量；預設 0，有流量估計時再填
     "cloudfrontRequestsPerMonth": 0,
     "cloudfrontGbPerMonth": 0.0,
-    "rdsMultiAz": True,
 }
 
 # 平台配置只覆寫和 DEFAULTS 不同的假設
@@ -235,11 +234,17 @@ def main(argv=None) -> int:
     p.add_argument("--lambda-memory-mb", type=int)
     p.add_argument("--worker-instance-type")
     p.add_argument("--html-kb", type=float, help="每次掃描經 NAT 下載的頁面大小 KB（預設 93＝未壓縮上限；官網若回 gzip 約 15）")
-    p.add_argument("--rds-single-az", action="store_true", help="RDS 用 Single-AZ 計價（Learner Lab 實際部署）；預設 Multi-AZ（提案架構）")
-    p.add_argument("--nat-gateways", type=int, choices=(1, 2), help="NAT Gateway 數量（預設 2；Learner Lab 的 single_nat_gateway 為 1）")
+    p.add_argument("--platform", choices=sorted(PLATFORMS), default="production",
+                   help="平台配置：production（RDS Multi-AZ，預設）或 learner-lab（RDS 單一 AZ）")
+    p.add_argument("--rds-single-az", action="store_true", help="等同 --platform learner-lab（舊指令相容）")
+    p.add_argument("--nat-gateways", type=int, help="NAT Gateway 數量（預設 2；Learner Lab 的 single_nat_gateway 為 1）")
     p.add_argument("--name", default="e4-cost")
     p.add_argument("--dry-run", action="store_true", help="E4 是純計算，這個旗標只在結果裡標記 dryRun")
     a = p.parse_args(argv)
+    if a.rds_single_az:
+        if a.platform != "production":
+            p.error("--rds-single-az 不能和 --platform 一起用")
+        a.platform = "learner-lab"
 
     P = load_prices(a.prices)
     assume = dict(DEFAULTS, **PLATFORMS[a.platform])
@@ -247,7 +252,6 @@ def main(argv=None) -> int:
         if a.nat_gateways < 0:
             raise SystemExit("--nat-gateways 必須 >= 0")
         assume["natGateways"] = a.nat_gateways
-        assume["publicIpv4Count"] = a.nat_gateways + 2  # 每個 NAT 一個 EIP＋ALB 每個 AZ 一個
     if a.from_e3:
         assume.update(assumptions_from_e3(a.from_e3))
     if a.scan_wall_ms:
@@ -260,14 +264,12 @@ def main(argv=None) -> int:
         assume["workerInstanceType"] = a.worker_instance_type
     if a.html_kb:
         assume["htmlKbPerScan"] = a.html_kb
-    if a.rds_single_az:
-        assume["rdsMultiAz"] = False
-    if a.nat_gateways:
-        assume["natGateways"] = a.nat_gateways
+    # 由 NAT 數推導，只記在結果檔供對照；計算一律用 public_ipv4_count()
+    assume["publicIpv4Count"] = public_ipv4_count(assume)
     scenarios = [float(x) for x in a.scenarios.split(",") if x.strip()]
     rows = run(P, assume, scenarios)
 
-    print(f"價格基準：{P['asOf']}；單次掃描 {assume['scanWallMs']:.0f} ms")
+    print(f"價格基準：{P['asOf']}；單次掃描 {assume['scanWallMs']:.0f} ms；平台配置 {a.platform}")
     print(
         f"平台：RDS {'Multi-AZ' if assume['rdsMultiAz'] else 'Single-AZ'}、NAT Gateway {assume['natGateways']} 個、"
         f"公有 IPv4 {public_ipv4_count(assume)} 個"

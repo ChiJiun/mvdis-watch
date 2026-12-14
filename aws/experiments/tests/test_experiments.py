@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -524,6 +524,35 @@ class TestCost(TmpResults):
             assume = json.load(f)["assumptions"]
         self.assertFalse(assume["rdsMultiAz"])
         self.assertEqual(assume["natGateways"], 1)
+
+    def test_rds_single_az_conflicts_with_explicit_platform(self):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.cm.main(["--dry-run", "--rds-single-az", "--platform", "learner-lab"])
+
+    # 以下兩個測試來自 PR #22（52aff83），合併 main 進 analysis/e4-cost 時（985944a）遺失，原樣補回
+    def test_learner_lab_platform_uses_single_az_rds(self):
+        h = self.P["hoursPerMonth"]
+        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
+        lab = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["learner-lab"]))
+        self.assertAlmostEqual(prod["rds"], self.P["rds"]["db.t3.micro.multiAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthMultiAz"])
+        self.assertAlmostEqual(lab["rds"], self.P["rds"]["db.t3.micro.singleAz"] * h + 20 * self.P["rds"]["gp3PerGbMonthSingleAz"])
+        self.assertLess(lab["rds"], prod["rds"])
+        self.assertEqual({k: v for k, v in lab.items() if k != "rds"}, {k: v for k, v in prod.items() if k != "rds"})
+
+    def test_cli_platform_and_nat_override(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.cm.main(["--scenarios", "14", "--platform", "learner-lab", "--nat-gateways", "1", "--name", "lab"]), 0)
+        self.assertIn("平台配置 learner-lab", out.getvalue())
+        self.assertIn("production", out.getvalue())  # 兩種配置都列出來對照
+        # 以 learner-lab 為主時，對照的 production 仍要用 Multi-AZ（不能繼承 learner-lab 的覆寫）
+        prod = self.cm.platform_fixed(self.P, dict(self.cm.DEFAULTS, **self.cm.PLATFORMS["production"]))
+        self.assertIn(f"rds ${prod['rds']:.2f}", out.getvalue())
+        with open(os.path.join(self.tmp, "e4", "lab.json"), encoding="utf-8") as f:
+            res = json.load(f)
+        self.assertEqual(res["platform"], "learner-lab")
+        self.assertEqual(res["assumptions"]["natGateways"], 1)
+        self.assertEqual(res["assumptions"]["publicIpv4Count"], 3)
 
     def test_html_kb_scales_nat_data_only(self):
         a93 = dict(self.cm.DEFAULTS)
