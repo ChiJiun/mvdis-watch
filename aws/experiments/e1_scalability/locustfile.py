@@ -9,6 +9,7 @@
     E1_SPAWN_RATE       每秒新增使用者數，預設 50
     E1_CACHE_BUST_RATIO 帶隨機查詢參數繞過 CloudFront 快取的比例，預設 1.0
                         （CloudFront cache policy 會把 query string 放進快取鍵；設 0 可量「有快取」的情境）
+                        Learner Lab 沒有 CloudFront，請求直接到 ALB，這個參數沒有作用
     E1_WAIT_MIN/MAX     每個使用者兩次請求之間的等待秒數，預設 1–3
 
 使用者行為依原型儀表板的實際呼叫比例設計：首頁載入 meta＋available＋overview，

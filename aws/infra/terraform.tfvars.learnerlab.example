@@ -41,9 +41,11 @@ dispatcher_schedule_enabled = false
 #   aws s3 rb s3://mvdis-datalake-<account_id> --force
 manage_s3_buckets = false
 
-# 若實測 Learner Lab 不能建 CloudFront，打開下面這行：ALB 直接對外收 HTTP 80，
-# terraform output cloudfront_url 會變成 http://<ALB DNS>，實驗腳本不用改。
-# cloudfront_enabled = false
+# 已實測（2026-12-14）：Learner Lab 不能建 CloudFront（cloudfront:ListCachePolicies 被拒，plan 就會失敗），
+# 所以這裡關掉：ALB 直接對外收 HTTP 80，沒有 HTTPS、沒有邊緣快取。
+# terraform output cloudfront_url 會是 http://<ALB DNS>，實驗腳本不用改。
+# 換到可以建 CloudFront 的帳號時刪掉這行（預設 true，提案架構有 CloudFront）。
+cloudfront_enabled = false
 
 # us-east-1 的 NAT IP 連不到官網時，改指 live 轉發器（見 aws/deploy/single-host/README.md）。
 # 只能是 https origin，不含路徑、結尾不加 /。

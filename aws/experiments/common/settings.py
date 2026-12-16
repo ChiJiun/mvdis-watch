@@ -17,7 +17,7 @@ FIELDS: Dict[str, tuple] = {
     "worker_asg": ("WORKER_ASG_NAME", "worker_asg_name", "worker ASG 名稱"),
     "api_asg": ("API_ASG_NAME", "api_asg_name", "API ASG 名稱"),
     "rds_id": ("RDS_IDENTIFIER", "rds_identifier", "RDS DB instance identifier（E2 強制切換）"),
-    "api_url": ("API_BASE_URL", "cloudfront_url", "公開 API 入口（CloudFront；ALB 只收帶 X-Origin-Verify 的請求）"),
+    "api_url": ("API_BASE_URL", "cloudfront_url", "公開 API 入口（有 CloudFront 時是 CloudFront；Learner Lab 沒有 CloudFront，是 http://<ALB DNS>）"),
     "replay_url": ("REPLAY_BASE_URL", "replay_base_url", "Replay 站內網位址，例如 http://10.0.10.200:8080"),
     "db_host": ("DB_HOST", "rds_endpoint", "RDS 端點"),
     "db_port": ("DB_PORT", "rds_port", "RDS port"),
