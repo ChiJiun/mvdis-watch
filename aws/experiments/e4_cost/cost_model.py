@@ -24,7 +24,7 @@
   learner-lab  實驗實際部署（aws/infra/terraform.tfvars.learnerlab.example）：RDS 單一 AZ，其餘相同
   兩種配置的平台固定成本會一起印出來對照；--nat-gateways 1 可估 single_nat_gateway 的省法。
   --rds-single-az 等同 --platform learner-lab（舊指令相容）。
-  Learner Lab 實際部署（單 AZ RDS、1 個 NAT）：--platform learner-lab --nat-gateways 1
+  Learner Lab 實際部署（單 AZ RDS、2 個 NAT）：--platform learner-lab
 """
 from __future__ import annotations
 
@@ -237,7 +237,7 @@ def main(argv=None) -> int:
     p.add_argument("--platform", choices=sorted(PLATFORMS), default="production",
                    help="平台配置：production（RDS Multi-AZ，預設）或 learner-lab（RDS 單一 AZ）")
     p.add_argument("--rds-single-az", action="store_true", help="等同 --platform learner-lab（舊指令相容）")
-    p.add_argument("--nat-gateways", type=int, help="NAT Gateway 數量（預設 2；Learner Lab 的 single_nat_gateway 為 1）")
+    p.add_argument("--nat-gateways", type=int, help="NAT Gateway 數量（預設 2；single_nat_gateway = true 時為 1）")
     p.add_argument("--name", default="e4-cost")
     p.add_argument("--dry-run", action="store_true", help="E4 是純計算，這個旗標只在結果裡標記 dryRun")
     a = p.parse_args(argv)
