@@ -382,11 +382,15 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
     ax.set_xlabel("Monthly fixed cost (USD)")
     ax.grid(axis="y", visible=False)
     diff = totals["proposed"] - totals["learnerlab"]
-    nat_diff = platform_parts(proposed).get("natHours", 0) - platform_parts(lab).get("natHours", 0)
+    # 差額只列真的有差的分項：Lab 開 2 個 NAT 時差額全來自 RDS，不能寫「of which NAT $0.00」
+    pp, pl = platform_parts(proposed), platform_parts(lab)
+    short = {"natHours": "NAT", "rds": "RDS Multi-AZ", "publicIpv4": "IPv4"}
+    parts = sorted(((pp.get(k, 0) - pl.get(k, 0), short.get(k, k)) for k in pp), reverse=True)
+    why = ", ".join(f"{name} {usd(d)}" for d, name in parts if d >= 0.5)
     tg = tag(proposed) or tag(lab)
     title = (
         f"{tg}E4 Cost of high availability: {usd(totals['proposed'])} vs {usd(totals['learnerlab'])} per month "
-        f"(+{usd(diff)}, of which NAT {usd(nat_diff)})"
+        f"(+{usd(diff)}" + (f": {why})" if why else ")")
     )
     ax.set_title(title.replace("$", r"\$"), loc="left")  # 兩個以上的 $ 會被 matplotlib 當成數學式
     ax.legend(loc="lower right")
