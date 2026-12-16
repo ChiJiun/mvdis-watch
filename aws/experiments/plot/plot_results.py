@@ -5,7 +5,7 @@
     python plot/plot_results.py --e3 results/e3/e3-xxx.json --out results/figures
     python plot/plot_results.py --e4-proposed results/e4/e4-proposed.json --e4-learnerlab results/e4/e4-learnerlab.json
 
-E4 另外畫一張 e4_platform.png：提案架構（RDS Multi-AZ、2 個 NAT）vs Learner Lab 實際部署（Single-AZ、1 個 NAT）
+E4 另外畫一張 e4_platform.png：提案架構（RDS Multi-AZ、2 個 NAT）vs Learner Lab 實際部署（Single-AZ、2 個 NAT）
 的平台固定成本分項，呈現「高可用要多付多少錢」。沒指定檔案時，從 results/e4/ 依 assumptions 自動挑兩種情境各自最新的一份。
 
 設計原則（依 dataviz 指引）：
@@ -382,11 +382,15 @@ def plot_e4_platform(proposed: Dict[str, Any], lab: Dict[str, Any], out: str) ->
     ax.set_xlabel("Monthly fixed cost (USD)")
     ax.grid(axis="y", visible=False)
     diff = totals["proposed"] - totals["learnerlab"]
-    nat_diff = platform_parts(proposed).get("natHours", 0) - platform_parts(lab).get("natHours", 0)
+    # 差額只列真的有差的分項：Lab 開 2 個 NAT 時差額全來自 RDS，不能寫「of which NAT $0.00」
+    pp, pl = platform_parts(proposed), platform_parts(lab)
+    short = {"natHours": "NAT", "rds": "RDS Multi-AZ", "publicIpv4": "IPv4"}
+    parts = sorted(((pp.get(k, 0) - pl.get(k, 0), short.get(k, k)) for k in pp), reverse=True)
+    why = ", ".join(f"{name} {usd(d)}" for d, name in parts if d >= 0.5)
     tg = tag(proposed) or tag(lab)
     title = (
         f"{tg}E4 Cost of high availability: {usd(totals['proposed'])} vs {usd(totals['learnerlab'])} per month "
-        f"(+{usd(diff)}, of which NAT {usd(nat_diff)})"
+        f"(+{usd(diff)}" + (f": {why})" if why else ")")
     )
     ax.set_title(title.replace("$", r"\$"), loc="left")  # 兩個以上的 $ 會被 matplotlib 當成數學式
     ax.legend(loc="lower right")
@@ -460,7 +464,7 @@ def demo_data() -> Dict[str, Dict[str, Any]]:
     from e4_cost.cost_model import DEFAULTS, load_prices, run
 
     P = load_prices(os.path.join(ROOT, "e4_cost", "prices.json"))
-    lab_a = dict(DEFAULTS, rdsMultiAz=False, natGateways=1)
+    lab_a = dict(DEFAULTS, rdsMultiAz=False)  # Learner Lab 實際部署也是 2 個 NAT
     e4 = {"_demo": True, "rows": run(P, dict(DEFAULTS), [14, 36, 360]), "pricesAsOf": P.get("asOf"), "assumptions": DEFAULTS}
     e4lab = {"_demo": True, "rows": run(P, lab_a, [14, 36, 360]), "pricesAsOf": P.get("asOf"), "assumptions": lab_a}
     return {"e1": e1, "e1q": e1q, "e2": e2, "e3": e3, "e4": e4, "e4lab": e4lab}
@@ -474,7 +478,7 @@ def main(argv=None) -> int:
     p.add_argument("--e3")
     p.add_argument("--e4", help="e4_cost.png 用的結果檔（預設：最新的提案架構結果）")
     p.add_argument("--e4-proposed", help="e4_platform.png 的提案架構結果檔（Multi-AZ、2 個 NAT）")
-    p.add_argument("--e4-learnerlab", help="e4_platform.png 的 Learner Lab 結果檔（--rds-single-az）")
+    p.add_argument("--e4-learnerlab", help="e4_platform.png 的 Learner Lab 結果檔（--platform learner-lab）")
     p.add_argument("--out", default=os.path.join(RESULTS, "figures"))
     p.add_argument("--include-dry-run", action="store_true", help="自動挑檔時也接受 dryRun 的結果")
     p.add_argument("--demo", action="store_true", help="用合成資料畫圖（驗證出圖流程用）")

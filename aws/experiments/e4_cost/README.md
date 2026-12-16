@@ -4,7 +4,7 @@
 
 ```bash
 python e4_cost/cost_model.py --name e4-proposed                  # 提案架構（預設 --platform production）
-python e4_cost/cost_model.py --platform learner-lab --nat-gateways 1 --name e4-learnerlab   # Learner Lab 實際部署
+python e4_cost/cost_model.py --platform learner-lab --name e4-learnerlab   # Learner Lab 實際部署（2 個 NAT）
 python e4_cost/cost_model.py --from-e3 results/e3/<prefix>.json  # 用 E3 實測的單次掃描時間
 python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --worker-instance-type t3.small
 ```
@@ -14,8 +14,8 @@ python e4_cost/cost_model.py --scenarios 14,36,360 --lambda-memory-mb 512 --work
 | 配置 | 和預設的差別 | 平台固定成本（月，2026-12-14 價格） |
 |---|---|---|
 | `production`（預設） | 正式設計：RDS Multi-AZ、2 個 NAT、API 2 台 | $150.71 |
-| `learner-lab` | RDS 單一 AZ（Learner Lab 不能 Multi-AZ，issue #17），其餘相同 | $135.27 |
-| `learner-lab --nat-gateways 1` | 再加上 `single_nat_gateway = true`（Learner Lab 實際部署） | $98.77 |
+| `learner-lab` | RDS 單一 AZ（Learner Lab 不能 Multi-AZ，issue #17），其餘相同（Learner Lab 實際部署） | $135.27 |
+| `learner-lab --nat-gateways 1` | 再加上 `single_nat_gateway = true`（僅供估算，實際未採用） | $98.77 |
 
 兩種配置的平台固定成本每次都會一起印出來對照。報告建議兩者並列：`production` 是設計上的成本，
 `learner-lab` 是實驗實際跑的環境。`--nat-gateways 1` 可估 `single_nat_gateway = true` 省下的 NAT 時數與 EIP（E2 時不能這樣設）。
