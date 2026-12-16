@@ -33,6 +33,7 @@ python e1_scalability/analyze_locust.py --history results/e1/locust_stats_histor
 **CloudFront 快取**：API 回 `Cache-Control: max-age=30`，CloudFront 的 cache policy 會把 query string 放進快取鍵。
 預設 `E1_CACHE_BUST_RATIO=1.0`，每個請求帶隨機 `_cb` 參數，壓力會真的打到 ALB／ASG（量擴展性）；
 設成 `0` 再跑一次，可以對照「有快取」時後端幾乎不受影響。
+**Learner Lab 沒有 CloudFront**（`cloudfront_enabled = false`），所有請求都直接打到 ALB／ASG，`_cb` 參數沒有作用，也就沒有「有快取」的對照組；E1 量到的就是後端本身的擴展性。報告要註明這一點。
 
 **量測**
 

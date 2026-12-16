@@ -38,7 +38,7 @@ RDS 和 Replay 站都在 private subnet。**執行 E1 佇列端（`--watch` 讀�
 跳板所在的 worker 可能在實驗中被關掉。bastion 不屬於任何 ASG，實驗不會動到它。
 bastion 預設是 `t3.micro`（1 GiB）；`pip install` 或出圖時記憶體不足，可在 infra 把 `bastion_instance_type` 改成 `t3.small`。
 
-E1 的 Locust 只打公開的 CloudFront，不需要上面的規則；建議另開一台 `t3.large` 以上的 EC2（2,000 個使用者單機會吃滿 CPU，
+E1 的 Locust 只打公開入口（`cloudfront_url`；Learner Lab 沒有 CloudFront 時就是 ALB），不需要上面的規則；建議另開一台 `t3.large` 以上的 EC2（2,000 個使用者單機會吃滿 CPU，
 加 `--processes -1` 用滿所有核心）。E4 是純計算，哪裡都能跑。
 
 ```bash
@@ -61,7 +61,7 @@ AWS Details 貼到 `~/.aws/credentials`（約 4 小時過期）。
 | SQS 掃描佇列 | `SCAN_QUEUE_URL` | `scan_queue_url` | E1、E2、E3 |
 | worker ASG | `WORKER_ASG_NAME` | `worker_asg_name` | E1、E2、E3 |
 | API ASG | `API_ASG_NAME` | `api_asg_name` | E1、E2 |
-| 公開 API 入口 | `API_BASE_URL` | `cloudfront_url` | E1、E2（ALB 只收 CloudFront 帶 `X-Origin-Verify` 的請求，所以一律打 CloudFront） |
+| 公開 API 入口 | `API_BASE_URL` | `cloudfront_url` | E1、E2（有 CloudFront 時 ALB 只收帶 `X-Origin-Verify` 的請求，所以一律打這個入口；Learner Lab 設 `cloudfront_enabled = false`，這個輸出就是 `http://<ALB DNS>`） |
 | RDS identifier | `RDS_IDENTIFIER` | `rds_identifier` | E2 |
 | Replay 站 | `REPLAY_BASE_URL` | `replay_base_url` | E2、E3 |
 | 資料庫 | `DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_SECRET_ARN`（或 `DATABASE_URL`） | `rds_endpoint`、`rds_port`、`db_name`、`db_secret_arn` | E1、E2、E3 讀 `public.scan_task_log`（`target='replay'`）、E3 讀 `replay.slot_event`；實驗前清空 replay schema |
