@@ -5,6 +5,8 @@
 
 ## 架構
 
+![AWS 架構圖](../docs/architecture/aws-architecture.png)
+
 ```
 EventBridge（每分鐘）→ Lambda dispatcher → SQS mvdis-scan（＋DLQ）
                                               ↓
