@@ -200,4 +200,8 @@ replay 任務抓的是模擬站，資料不能進正式的表，否則公開 API
 
 - 不能建 IAM role：EC2 用 `LabInstanceProfile`，Lambda 用 `LabRole`（Terraform 以 data source 取得 ARN）。
 - 憑證約 4 小時過期、session 結束 EC2 會停（EventBridge 與 dispatcher 仍會繼續送任務，靠 §4.2 的 stale 規則與 1 小時訊息保留擋住積壓）：所有資源都要能 `terraform destroy` 後重建；資料庫內容不是唯一來源（原始資料在 S3、長期蒐集靠 Cloudflare 版）。
-- RDS Multi-AZ、Secrets Manager、CloudFront 在 Learner Lab 是否可用尚未實測，infra 線部署前要先確認。
+- Learner Lab 實測結果（2026-12-14）：
+  - **CloudFront 不能用**（`cloudfront:ListCachePolicies` 被拒）。`terraform.tfvars.learnerlab.example` 已設 `cloudfront_enabled = false`：
+    使用者直接連 ALB（HTTP 80），**沒有 HTTPS、沒有邊緣快取**；`cloudfront_url` 輸出改為 `http://<ALB DNS>`。提案架構仍保留 CloudFront，報告要說明這是 Lab 限制。
+  - **RDS Multi-AZ 不能用**（issue #17），Lab 部署為單一 AZ；E2 的 RDS 強制切換因此無法量測。
+  - Secrets Manager 可用（部署時已建立 DB 與 Discord secret）。

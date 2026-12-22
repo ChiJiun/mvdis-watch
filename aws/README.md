@@ -16,6 +16,7 @@ EventBridge（每分鐘）→ Lambda dispatcher → SQS mvdis-scan（＋DLQ）
                  ├─ 原始頁面與事件寫進 S3 → Athena
                  └─ 釋位事件 → SNS → Lambda notifier → Discord
 使用者 → CloudFront → ALB → API 服務 ASG（雙 AZ）→ RDS
+       （Learner Lab 不能建 CloudFront：實際部署為 使用者 → ALB（HTTP）→ API，見 CONTRACTS.md §10）
 管理者 → Bastion → private subnet
 ```
 
